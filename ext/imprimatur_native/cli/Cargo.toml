@@ -1,7 +1,7 @@
 [package]
 name = "imprimatur-cli"
 version = "0.9.1"
-description = "Read PDF, XLSX, XLS, ODS and DOCX documents as Markdown or JSON, search them, extract their images."
+description = "Read PDF, XLSX, XLS, ODS and DOCX documents as Markdown or JSON, search them, extract images or render PDF pages."
 keywords = ["pdf", "xlsx", "docx", "markdown", "cli"]
 categories = ["command-line-utilities", "text-processing"]
 readme = "README.md"
@@ -21,7 +21,7 @@ path = "src/main.rs"
 workspace = true
 
 [dependencies]
-imprimatur = { workspace = true, features = ["json"] }
+imprimatur = { workspace = true, features = ["json", "render"] }
 regex.workspace = true
 serde_json.workspace = true
 usage-rs = { workspace = true, features = ["completions"] }

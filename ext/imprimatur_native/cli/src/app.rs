@@ -8,7 +8,7 @@ use std::io::{self, Read, StdoutLock, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use imprimatur::read::{Content, Limits};
+use imprimatur::read::{Content, Image, Limits, json};
 
 /// The context handed to commands.
 #[derive(Debug, Clone, Copy)]
@@ -118,6 +118,15 @@ pub fn unique_path(
         number += 1;
     }
     target
+}
+
+/// An extracted or rendered image as `--json` reports it: the image's own
+/// fields plus its source document and written path.
+pub fn describe_image(file: &Path, target: &Path, image: &Image) -> serde_json::Value {
+    let mut object = json::image(image);
+    object.insert("file".into(), file.to_string_lossy().into());
+    object.insert("image".into(), target.to_string_lossy().into());
+    serde_json::Value::Object(object)
 }
 
 /// Creates the directory outputs go to, or reports why it cannot be and

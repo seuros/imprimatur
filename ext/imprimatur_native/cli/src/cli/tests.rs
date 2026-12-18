@@ -51,6 +51,23 @@ fn parses_grep_and_images() {
     let Commands::Images(images) = cli.command else { panic!("{:?}", cli.command) };
     assert_eq!((images.output, images.min_size), (PathBuf::from("pages"), 600));
     assert_eq!(images.files, [PathBuf::from("scan.pdf")]);
+
+    let cli = parse(&[
+        "render",
+        "scan.pdf",
+        "-o",
+        "pages",
+        "--pages",
+        "1,3-5",
+        "--max-side",
+        "800",
+        "--color",
+    ])
+    .unwrap();
+    let Commands::Render(render) = cli.command else { panic!("{:?}", cli.command) };
+    assert_eq!(render.output, PathBuf::from("pages"));
+    assert_eq!(render.pages.as_deref(), Some("1,3-5"));
+    assert_eq!((render.max_side, render.color), (800, true));
 }
 
 #[test]
@@ -65,6 +82,8 @@ fn rejects_what_it_cannot_run() {
         (&["grep", "-C", "many", "Total", "a.pdf"], "many"),
         (&["images", "a.pdf"], "--output"),
         (&["images", "a.pdf", "-o", "a", "--min-size", "big"], "big"),
+        (&["render", "a.pdf"], "--output"),
+        (&["render", "a.pdf", "-o", "a", "--max-side", "wide"], "wide"),
         (&["completion", "tcsh"], "tcsh"),
         (&["mark", "a.pdf"], "mark"),
     ];
@@ -85,6 +104,10 @@ fn help_lists_the_exit_codes_and_examples() {
         (
             "images",
             &["--min-size", "NAME-p3-1.png", "imprimatur images -o figures/", "Exit status:"],
+        ),
+        (
+            "render",
+            &["--pages", "--max-side", "--color", "imprimatur render -o pages/", "Exit status:"],
         ),
     ];
     let root = harness::help(Imprimatur::spec(), &[], Page::Long);

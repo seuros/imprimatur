@@ -3,7 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use imprimatur::read::{Image, ImageLocation, images, json};
+use imprimatur::read::{Image, ImageLocation, images};
 use usage_rs::{Args, RunWith};
 
 use super::limits::LimitFlags;
@@ -77,7 +77,7 @@ impl RunWith<&App> for Images {
                     let target = self.target(file, &image, &mut last, &mut written);
                     fs::write(&target, &image.data)?;
                     open &= if app.json {
-                        out.json(&describe(file, &target, &image))
+                        out.json(&app::describe_image(file, &target, &image))
                     } else {
                         out.write(&format!("{}\n", target.display()))
                     };
@@ -127,11 +127,4 @@ impl Images {
         };
         app::unique_path(&self.output, &base, image.format.extension(), written)
     }
-}
-
-fn describe(file: &Path, target: &Path, image: &Image) -> serde_json::Value {
-    let mut object = json::image(image);
-    object.insert("file".into(), file.to_string_lossy().into());
-    object.insert("image".into(), target.to_string_lossy().into());
-    serde_json::Value::Object(object)
 }
