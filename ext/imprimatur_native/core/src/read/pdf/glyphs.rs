@@ -168,6 +168,8 @@ pub fn push_clean(out: &mut String, text: &str) {
         }
         match ch {
             '\u{A0}' | '\u{2000}'..='\u{200A}' | '\u{202F}' | '\u{3000}' | '\t' => out.push(' '),
+            '\u{F001}' | '\u{EF01}' => out.push_str("fi"),
+            '\u{F002}' | '\u{EF02}' => out.push_str("fl"),
             '\u{F0B7}' | '\u{F06C}' | '\u{F0A7}' | '\u{F0D8}' | '\u{F076}' | '\u{F0FC}' => {
                 out.push('•');
             }

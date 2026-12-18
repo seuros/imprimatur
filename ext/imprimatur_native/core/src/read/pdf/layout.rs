@@ -4,6 +4,7 @@
 
 mod bidi;
 mod blocks;
+mod columns;
 #[cfg(test)]
 mod tests;
 
@@ -62,15 +63,21 @@ impl PageLines {
 /// direction in turn.
 pub fn lines(page: &PageText) -> PageLines {
     let height = page.size.1.max(1.0);
-    let mut out = PageLines {
+    let out = PageLines {
         text: String::with_capacity(page.text.len() + page.text.len() / 8),
         lines: Vec::new(),
         height,
         images: u32::try_from(page.images).unwrap_or(u32::MAX),
     };
     let right_to_left = right_to_left(page);
-    let mut pieces: Vec<&str> = Vec::new();
-    let mut scratch = Scratch::default();
+    let mut emitter = LineEmitter {
+        page,
+        height,
+        right_to_left,
+        pieces: Vec::new(),
+        scratch: Scratch::default(),
+        out,
+    };
     let mut glyphs: Vec<(f64, f64, &Glyph)> = Vec::with_capacity(page.glyphs.len());
     for turns in 0..4_u8 {
         glyphs.clear();
@@ -84,27 +91,58 @@ pub fn lines(page: &PageText) -> PageLines {
             (x, y, glyph)
         }));
         glyphs.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.total_cmp(&b.0)));
+        if turns == 0
+            && let Some(groups) = columns::split_groups(&glyphs, page.size.0, height, right_to_left)
+        {
+            for mut group in groups {
+                emitter.emit(&mut group, turns);
+            }
+        } else {
+            emitter.emit(&mut glyphs, turns);
+        }
+    }
+    emitter.out
+}
+
+struct LineEmitter<'p> {
+    page: &'p PageText,
+    height: f64,
+    right_to_left: bool,
+    pieces: Vec<&'p str>,
+    scratch: Scratch,
+    out: PageLines,
+}
+
+impl<'p> LineEmitter<'p> {
+    fn emit(&mut self, glyphs: &mut [(f64, f64, &'p Glyph)], turns: u8) {
         let mut start = 0;
         while start < glyphs.len() {
-            let mut end = row_end(&glyphs, start);
-            if let Some(merged) = attach_superscript(&glyphs, start, end) {
+            let mut end = row_end(glyphs, start);
+            if let Some(merged) = attach_superscript(glyphs, start, end) {
                 end = merged;
             }
             let row = &mut glyphs[start..end];
             row.sort_by(|a, b| a.0.total_cmp(&b.0));
-            let added = out.lines.len();
-            line(page, row, turns, right_to_left, &mut pieces, &mut scratch, &mut out);
-            if let Some(line) = out.lines.get_mut(added)
+            let added = self.out.lines.len();
+            line(
+                self.page,
+                row,
+                turns,
+                self.right_to_left,
+                &mut self.pieces,
+                &mut self.scratch,
+                &mut self.out,
+            );
+            if let Some(line) = self.out.lines.get_mut(added)
                 && turns == 0
-                && (line.y > height * (1.0 - EDGE) || line.y < height * EDGE)
+                && (line.y > self.height * (1.0 - EDGE) || line.y < self.height * EDGE)
             {
-                let text = span::slice(&out.text, &line.span);
+                let text = span::slice(&self.out.text, &line.span);
                 line.margin = margin_key(text);
             }
             start = end;
         }
     }
-    out
 }
 
 fn row_end(glyphs: &[(f64, f64, &Glyph)], start: usize) -> usize {

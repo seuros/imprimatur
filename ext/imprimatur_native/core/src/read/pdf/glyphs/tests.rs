@@ -35,4 +35,7 @@ fn encodes_codes_and_decomposes_presentation_forms() {
     assert_eq!(decomposed('\u{FE8D}'), Some("\u{627}"), "an isolated alef");
     assert_eq!(decomposed('\u{FDF2}'), Some("\u{627}\u{644}\u{644}\u{647}"));
     assert_eq!(decomposed('a'), None);
+    let mut cleaned = String::new();
+    push_clean(&mut cleaned, "\u{F001}le \u{F002}ow \u{EF01}x \u{EF02}y");
+    assert_eq!(cleaned, "file flow fix fly");
 }
