@@ -16,6 +16,7 @@ imprimatur --json md sales.xlsx               # the structure, as JSON
 imprimatur grep -i 'non.?conformity' audits/*.pdf
 imprimatur grep -F 'ISO 17065' -C 1 cert.pdf
 imprimatur images -o figures/ report.pdf      # figures/report-p3-1.png...
+imprimatur render -o pages/ --pages 1-3 scan.pdf  # pages/scan-p1.png...
 ```
 
 ## JSON
@@ -50,6 +51,15 @@ converted, soft masks as alpha). A scanned PDF gives its page images, ready
 for OCR. An Office document's media are copied, with the sheet that shows
 each. `--min-size PX` skips icons and rules; `--json` adds each image's
 format, size and place on its page.
+
+## render
+
+Rasterizes PDF pages into `-o DIR` as PNGs (`NAME-p1.png`, `NAME-p2.png`...),
+including native text, vector graphics and scans, ready for vision models or
+OCR. `--pages 1,3-5` selects specific pages (omitted renders every page),
+`--max-side PX` bounds the longest side (1568 by default) and `--color` writes
+RGBA instead of grayscale. `--json` reports each rendered image's path, size
+and page number.
 
 ## Exit status
 

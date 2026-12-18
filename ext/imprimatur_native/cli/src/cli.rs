@@ -5,6 +5,7 @@ mod grep;
 mod images;
 mod limits;
 mod markdown;
+mod render;
 #[cfg(test)]
 mod tests;
 
@@ -14,6 +15,7 @@ pub use completion::Completion;
 pub use grep::Grep;
 pub use images::Images;
 pub use markdown::Markdown;
+pub use render::Render;
 
 /// The exit statuses, for `--help`; `exit_code` below declares them for the
 /// spec, and `app::Failure` returns them.
@@ -26,7 +28,7 @@ pub const EXIT_STATUS: &str = "Exit status:
 5: not a PDF, XLSX, XLS, ODS or DOCX (legacy .doc, .xlsb, presentations)
 6: a limit was hit: size, decompressed size, nesting or time";
 
-/// Read PDF, XLSX, XLS, ODS and DOCX documents: as Markdown or JSON, searched, or their images
+/// Read PDF, XLSX, XLS, ODS and DOCX documents: Markdown, JSON, grep, images or PDF renders
 ///
 /// The format is told by a document's content, not its name. Documents are
 /// untrusted input: reading is bounded in size, decompressed size, nesting
@@ -66,6 +68,7 @@ pub enum Commands {
     Markdown(Markdown),
     Grep(Grep),
     Images(Images),
+    Render(Render),
     #[usage(no_ctx)]
     Completion(Completion),
 }
