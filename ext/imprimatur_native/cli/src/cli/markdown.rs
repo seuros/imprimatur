@@ -17,8 +17,8 @@ use crate::app::{self, App, Out, Status};
 /// running headers and footers left out, and pages after the first marked
 /// `<!-- page N -->` (or `<!-- page N (label L) -->` with its printed page
 /// label, from `/PageLabels` or a header or footer line that looks like
-/// one). Encrypted
-/// PDFs open when their user password is empty. XLSX, XLS and ODS: each
+/// one). Encrypted PDFs open when their user password is empty, or with
+/// `--password` (`IMPRIMATUR_PASSWORD`). XLSX, XLS and ODS: each
 /// sheet as a table, values as shown, then its comments. DOCX: headings,
 /// lists, emphasis, links and tables.
 ///

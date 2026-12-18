@@ -11,6 +11,7 @@ use crate::{Error, Result};
 
 pub(super) const HEADER: &[u8; 6] = b"IMPR\x02\0";
 pub(super) const MAX_ERROR_BYTES: usize = 4096;
+pub(super) const PASSWORD_ENV: &str = "IMPRIMATUR_WORKER_PASSWORD";
 
 pub(super) enum Operation {
     Info,
@@ -145,11 +146,14 @@ impl Request {
             ),
             _ => return Err(invalid()),
         };
-        let limits = Limits::default()
+        let mut limits = Limits::default()
             .max_input(length(*input)?)
             .max_inflated(*inflated)
             .max_depth(length(*depth)?)
             .timeout(Some(Duration::from_nanos(*timeout)));
+        if let Ok(password) = std::env::var(PASSWORD_ENV) {
+            limits = limits.password(password);
+        }
         let process =
             ProcessLimits { memory_bytes: *memory, wall_time: Duration::from_nanos(*timeout) };
         let mut request = Self::new(operation, &limits, &process)?;

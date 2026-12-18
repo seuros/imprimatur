@@ -1,6 +1,7 @@
 //! The limits a read runs under, and the running tally against them.
 
 use std::cell::Cell;
+use std::fmt;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -21,7 +22,7 @@ const TICKS_PER_CHECK: u32 = 4096;
 ///
 /// let limits = Limits::default().max_inflated(64 * 1024 * 1024).timeout(Some(Duration::from_secs(5)));
 /// ```
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Limits {
     pub(crate) max_input: usize,
     pub(crate) max_inflated: u64,
@@ -29,6 +30,21 @@ pub struct Limits {
     pub(crate) timeout: Option<Duration>,
     pub(crate) cancel: Option<Arc<AtomicBool>>,
     pub(crate) drop_repeated: bool,
+    pub(crate) password: Option<String>,
+}
+
+impl fmt::Debug for Limits {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Limits")
+            .field("max_input", &self.max_input)
+            .field("max_inflated", &self.max_inflated)
+            .field("max_depth", &self.max_depth)
+            .field("timeout", &self.timeout)
+            .field("cancel", &self.cancel)
+            .field("drop_repeated", &self.drop_repeated)
+            .field("password", &self.password.as_ref().map(|_| "[redacted]"))
+            .finish()
+    }
 }
 
 impl Default for Limits {
@@ -40,6 +56,7 @@ impl Default for Limits {
             timeout: Some(Duration::from_mins(1)),
             cancel: None,
             drop_repeated: false,
+            password: None,
         }
     }
 }
@@ -96,6 +113,13 @@ impl Limits {
         self.drop_repeated = drop;
         self
     }
+
+    /// Password used to open an encrypted PDF (user or owner password).
+    #[must_use]
+    pub fn password(mut self, password: impl Into<String>) -> Self {
+        self.password = Some(password.into());
+        self
+    }
 }
 
 /// One read's consumption. Single-threaded: a read runs on one thread.
@@ -119,6 +143,10 @@ impl<'a> Budget<'a> {
 
     pub const fn drop_repeated(&self) -> bool {
         self.limits.drop_repeated
+    }
+
+    pub fn password(&self) -> &str {
+        self.limits.password.as_deref().unwrap_or("")
     }
 
     /// Decompressed bytes still allowed.

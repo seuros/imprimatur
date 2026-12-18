@@ -16,6 +16,8 @@ use serde_json::Value as Json;
 use crate::blocking::MAX_ATTEMPTS;
 use crate::{argument_error, domain_error};
 
+pub type Keywords = (Option<usize>, Option<u64>, Option<f64>, bool, Option<String>);
+
 /// What crosses into the thread without the GVL, and comes back.
 struct Read<T, F> {
     document: Vec<u8>,
@@ -31,13 +33,9 @@ struct Read<T, F> {
 pub fn markdown_native(
     ruby: &Ruby,
     document: RString,
-    max_input: Option<usize>,
-    max_inflated: Option<u64>,
-    timeout: Option<f64>,
-    drop_repeated: bool,
+    keywords: Keywords,
 ) -> Result<RString, Error> {
-    let text =
-        without_gvl(ruby, document, (max_input, max_inflated, timeout, drop_repeated), markdown)?;
+    let text = without_gvl(ruby, document, keywords, markdown)?;
     Ok(ruby.str_new(&text))
 }
 
@@ -46,42 +44,26 @@ pub fn markdown_native(
 pub fn content_native(
     ruby: &Ruby,
     document: RString,
-    max_input: Option<usize>,
-    max_inflated: Option<u64>,
-    timeout: Option<f64>,
-    drop_repeated: bool,
+    keywords: Keywords,
     styles: bool,
 ) -> Result<RString, Error> {
-    let read =
-        without_gvl(ruby, document, (max_input, max_inflated, timeout, drop_repeated), content)?;
+    let read = without_gvl(ruby, document, keywords, content)?;
     let options = json::Options { styles };
     Ok(ruby.str_new(&Json::Object(json::content_with(&read, options)).to_string()))
 }
 
 /// Called by `Imprimatur.images`: `[data, description]` pairs, the data
 /// binary and the description JSON.
-pub fn images_native(
-    ruby: &Ruby,
-    document: RString,
-    max_input: Option<usize>,
-    max_inflated: Option<u64>,
-    timeout: Option<f64>,
-    drop_repeated: bool,
-) -> Result<RArray, Error> {
-    let found = without_gvl(
-        ruby,
-        document,
-        (max_input, max_inflated, timeout, drop_repeated),
-        |bytes, limits| {
-            let mut found = Vec::new();
-            images(bytes, limits, |image| {
-                let description = Json::Object(json::image(&image)).to_string();
-                found.push((image.data, description));
-                Ok(())
-            })?;
-            Ok(found)
-        },
-    )?;
+pub fn images_native(ruby: &Ruby, document: RString, keywords: Keywords) -> Result<RArray, Error> {
+    let found = without_gvl(ruby, document, keywords, |bytes, limits| {
+        let mut found = Vec::new();
+        images(bytes, limits, |image| {
+            let description = Json::Object(json::image(&image)).to_string();
+            found.push((image.data, description));
+            Ok(())
+        })?;
+        Ok(found)
+    })?;
     let pairs = ruby.ary_new_capa(found.len());
     for (data, description) in found {
         let pair = [
@@ -94,16 +76,8 @@ pub fn images_native(
 }
 
 /// The limits `Imprimatur.*`'s keywords set, stopped by `cancel`.
-fn limits(
-    ruby: &Ruby,
-    cancel: &Arc<AtomicBool>,
-    (max_input, max_inflated, timeout, drop_repeated): (
-        Option<usize>,
-        Option<u64>,
-        Option<f64>,
-        bool,
-    ),
-) -> Result<Limits, Error> {
+fn limits(ruby: &Ruby, cancel: &Arc<AtomicBool>, keywords: Keywords) -> Result<Limits, Error> {
+    let (max_input, max_inflated, timeout, drop_repeated, password) = keywords;
     let mut limits = Limits::default().cancel_on(Arc::clone(cancel)).drop_repeated(drop_repeated);
     if let Some(bytes) = max_input {
         limits = limits.max_input(bytes);
@@ -116,6 +90,9 @@ fn limits(
             .map_err(|_| argument_error(ruby, "timeout must be a positive number of seconds"))?;
         limits = limits.timeout(Some(timeout));
     }
+    if let Some(password) = password {
+        limits = limits.password(password);
+    }
     Ok(limits)
 }
 
@@ -123,7 +100,7 @@ fn limits(
 pub fn without_gvl<T, F>(
     ruby: &Ruby,
     document: RString,
-    keywords: (Option<usize>, Option<u64>, Option<f64>, bool),
+    keywords: Keywords,
     job: F,
 ) -> Result<T, Error>
 where

@@ -259,4 +259,14 @@ class ReaderTest < Minitest::Test
     # Held, the GVL would let the counter tick once at most during the read.
     assert_operator during, :>, 2, "the other thread ticked #{during} times during the #{elapsed}s read"
   end
+
+  def test_opens_password_protected_pdf
+    locked = File.binread(File.expand_path('../ext/imprimatur_native/core/src/read/pdf/tests/password-pypdf.pdf',
+                                           __dir__))
+
+    assert_raises(Imprimatur::PasswordRequired) { Imprimatur.markdown(locked) }
+    assert_raises(Imprimatur::PasswordRequired) { Imprimatur.markdown(locked, password: 'wrong') }
+    assert_includes Imprimatur.markdown(locked, password: 'secret'), 'A Simple PDF File'
+    assert_equal({ page_count: 2, encrypted: true }, Imprimatur.pdf_info(locked, password: 'secret'))
+  end
 end

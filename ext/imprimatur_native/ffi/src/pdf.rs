@@ -6,10 +6,8 @@ use serde_json::json;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use crate::read::without_gvl;
+use crate::read::{Keywords, without_gvl};
 use crate::{argument_error, domain_error};
-
-type Keywords = (Option<usize>, Option<u64>, Option<f64>, bool);
 
 pub fn info(
     ruby: &Ruby,
@@ -52,7 +50,7 @@ pub fn pages(
     let mut recovery = pdf::isolation::Recovery::new(&options, attempt)
         .map_err(|error| domain_error(ruby, &error))?;
     loop {
-        let step = without_gvl(ruby, document, keywords, |data, limits| {
+        let step = without_gvl(ruby, document, keywords.clone(), |data, limits| {
             let process = pdf::isolation::ProcessLimits {
                 wall_time: limits.timeout_duration().unwrap_or(process.wall_time),
                 ..process.clone()

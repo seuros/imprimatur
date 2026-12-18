@@ -158,9 +158,16 @@ fn opens_encrypted_documents_with_an_empty_password() {
     for &(label, pdf, expected) in CASES {
         assert!(text(pdf).starts_with(expected), "{label}: {}", text(pdf));
     }
+    let locked = include_bytes!("tests/password-pypdf.pdf");
+    assert_matches!(read(locked, &Limits::default()), Err(Error::PasswordRequired));
     assert_matches!(
-        read(include_bytes!("tests/password-pypdf.pdf"), &Limits::default()),
+        read(locked, &Limits::default().password("wrong")),
         Err(Error::PasswordRequired)
+    );
+    assert!(
+        read(locked, &Limits::default().password("secret"))
+            .unwrap()
+            .starts_with("# A Simple PDF File")
     );
 }
 

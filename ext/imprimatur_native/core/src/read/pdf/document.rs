@@ -93,7 +93,8 @@ impl<'a> Document<'a> {
                 let ids = document.xref.trailer.get(b"ID").and_then(Object::as_array);
                 let id =
                     ids.and_then(|ids| ids.first()).and_then(Object::as_bytes).unwrap_or_default();
-                document.crypt = Some(Crypt::new(encrypt, id)?);
+                document.crypt =
+                    Some(Crypt::new(encrypt, id, document.budget.password().as_bytes())?);
                 // Objects read while opening it were not decrypted.
                 document.objects.borrow_mut().clear();
             }

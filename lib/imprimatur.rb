@@ -74,6 +74,7 @@ module Imprimatur
     # @param max_inflated [Integer, nil] decompressed bytes allowed in all (1 GiB)
     # @param drop_repeated [Boolean] PDF only: drop text repeated at the same
     #   spot on most pages, anywhere on the page (watermarks); off by default
+    # @param password [String, nil] PDF only: user or owner password
     # @return [String] Markdown, UTF-8
     # @raise [NoTextLayer] a PDF of scanned pages: run OCR instead
     # @raise [PasswordRequired] a PDF that needs a password to open

@@ -427,3 +427,25 @@ fn drops_repeated_watermark_fragments_only_with_the_flag() {
     assert!(!on.stdout_text().contains("WATERMARK"), "{}", on.stdout_text());
     assert!(on.stdout_text().contains("Body page E"), "{}", on.stdout_text());
 }
+
+#[test]
+fn unlocks_password_protected_pdf_via_flag_or_env() {
+    let locked = include_bytes!("../../../core/src/read/pdf/tests/password-pypdf.pdf");
+    let dir = files(&[("locked.pdf", locked)]);
+    let file = path(&dir, "locked.pdf");
+
+    assert_eq!(run(&["md", &file]).status.code(), Some(4));
+    assert_eq!(run(&["md", "--password", "wrong", &file]).status.code(), Some(4));
+
+    let via_flag = run(&["md", "--password", "secret", &file]);
+    assert!(via_flag.status.success(), "{via_flag:?}");
+    assert!(stdout(&via_flag).starts_with("# A Simple PDF File"));
+
+    let via_env = Command::new(env!("CARGO_BIN_EXE_imprimatur"))
+        .args(["md", &file])
+        .env("IMPRIMATUR_PASSWORD", "secret")
+        .output()
+        .unwrap();
+    assert!(via_env.status.success(), "{via_env:?}");
+    assert!(stdout(&via_env).starts_with("# A Simple PDF File"));
+}

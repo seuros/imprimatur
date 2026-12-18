@@ -1,7 +1,7 @@
 //! The standard security handler (ISO 32000-1, 7.6.3; ISO 32000-2, 7.6.4).
-//! Most encrypted PDFs, certificates among them, only restrict printing or
-//! copying: their user password is empty, and opening them takes no secret.
-//! That is the only password tried; anything else is
+//! Supports RC4-40, RC4-128, AES-128 and AES-256 (revisions 5 and 6) with
+//! user or owner passwords. An empty password opens PDFs that only restrict
+//! printing or copying; a wrong or missing password returns
 //! [`Error::PasswordRequired`].
 
 #[cfg(test)]
@@ -37,12 +37,12 @@ pub struct Crypt {
 }
 
 impl Crypt {
-    /// Opens the handler with the empty user password.
+    /// Opens the handler with `password` (empty for permission-only PDFs).
     ///
     /// # Errors
-    /// [`Error::PasswordRequired`] when the user password is not empty, and
-    /// [`Error::UnsupportedDocument`] for other security handlers.
-    pub fn new(encrypt: &Dict, id: &[u8]) -> Result<Self> {
+    /// [`Error::PasswordRequired`] when `password` does not open the document,
+    /// and [`Error::UnsupportedDocument`] for other security handlers.
+    pub fn new(encrypt: &Dict, id: &[u8], password: &[u8]) -> Result<Self> {
         if !encrypt.has_name(b"Filter", b"Standard") {
             return Err(Error::UnsupportedDocument(
                 "a PDF security handler other than Standard".to_owned(),
@@ -53,7 +53,7 @@ impl Crypt {
         let (version, revision) = (number(b"V").unwrap_or(0), number(b"R").unwrap_or(2));
         let (owner, user) = (bytes(b"O"), bytes(b"U"));
         if version >= 5 {
-            let key = aes256_key(revision, user, bytes(b"UE"))?;
+            let key = aes256_key(revision, password, owner, user, bytes(b"UE"), bytes(b"OE"))?;
             let method = |name: &[u8]| filter_method(encrypt, name, Method::Aes256);
             return Ok(Self { key, strings: method(b"StrF"), streams: method(b"StmF") });
         }
@@ -67,37 +67,11 @@ impl Crypt {
         #[expect(clippy::cast_possible_truncation, reason = "P is a 32-bit signed field")]
         let permissions = number(b"P").unwrap_or(0) as i32;
         let metadata = encrypt.get(b"EncryptMetadata") != Some(&Object::Bool(false));
-        let mut hash = Md5::new();
-        hash.update(PAD);
-        hash.update(&owner[..owner.len().min(32)]);
-        hash.update(permissions.to_le_bytes());
-        hash.update(id);
-        if revision >= 4 && !metadata {
-            hash.update([0xFF; 4]);
-        }
-        let mut key = hash.finalize().to_vec();
-        if revision >= 3 {
-            for _ in 0..50 {
-                key = Md5::digest(&key[..length]).to_vec();
-            }
-        }
-        key.truncate(length);
-        let valid = if revision == 2 {
-            rc4(&key, &PAD) == user
-        } else {
-            let mut hash = Md5::new();
-            hash.update(PAD);
-            hash.update(id);
-            let mut check = rc4(&key, &hash.finalize());
-            for round in 1..=19_u8 {
-                let round_key: Vec<u8> = key.iter().map(|byte| byte ^ round).collect();
-                check = rc4(&round_key, &check);
-            }
-            user.get(..16) == Some(&check[..])
-        };
-        if !valid {
-            return Err(Error::PasswordRequired);
-        }
+        let legacy = Legacy { revision, length, permissions, metadata, owner, user, id };
+        let key = legacy
+            .try_user(&pad_password(password))
+            .or_else(|| (!password.is_empty()).then(|| legacy.try_owner(password)).flatten())
+            .ok_or(Error::PasswordRequired)?;
         Ok(Self { key, strings, streams })
     }
 
@@ -147,23 +121,136 @@ fn filter_method(encrypt: &Dict, key: &[u8], default: Method) -> Method {
     }
 }
 
-/// The file key of revisions 5 and 6 (AES-256): check the empty password
-/// against `U`, then unwrap `UE` with the key it derives.
-fn aes256_key(revision: i64, user: &[u8], wrapped: &[u8]) -> Result<Vec<u8>> {
+struct Legacy<'a> {
+    revision: i64,
+    length: usize,
+    permissions: i32,
+    metadata: bool,
+    owner: &'a [u8],
+    user: &'a [u8],
+    id: &'a [u8],
+}
+
+impl Legacy<'_> {
+    fn try_user(&self, padded: &[u8; 32]) -> Option<Vec<u8>> {
+        let mut hash = Md5::new();
+        hash.update(padded);
+        hash.update(&self.owner[..self.owner.len().min(32)]);
+        hash.update(self.permissions.to_le_bytes());
+        hash.update(self.id);
+        if self.revision >= 4 && !self.metadata {
+            hash.update([0xFF; 4]);
+        }
+        let mut key = hash.finalize().to_vec();
+        if self.revision >= 3 {
+            for _ in 0..50 {
+                key = Md5::digest(&key[..self.length]).to_vec();
+            }
+        }
+        key.truncate(self.length);
+        let valid = if self.revision == 2 {
+            rc4(&key, &PAD) == self.user
+        } else {
+            let mut hash = Md5::new();
+            hash.update(PAD);
+            hash.update(self.id);
+            let mut check = rc4(&key, &hash.finalize());
+            for round in 1..=19_u8 {
+                let round_key: Vec<u8> = key.iter().map(|byte| byte ^ round).collect();
+                check = rc4(&round_key, &check);
+            }
+            self.user.get(..16) == Some(&check[..])
+        };
+        valid.then_some(key)
+    }
+
+    /// Algorithm 7 (ISO 32000-1, 7.6.3.4): recover the padded user password
+    /// from `/O`, then validate it as a user password.
+    fn try_owner(&self, password: &[u8]) -> Option<Vec<u8>> {
+        let encrypted = self.owner.get(..32)?;
+        let mut hash = Md5::digest(pad_password(password)).to_vec();
+        if self.revision >= 3 {
+            for _ in 0..50 {
+                hash = Md5::digest(&hash).to_vec();
+            }
+        }
+        let owner_key = &hash[..self.length];
+        let recovered = if self.revision == 2 {
+            rc4(owner_key, encrypted)
+        } else {
+            let mut recovered = encrypted.to_vec();
+            for round in (0..=19_u8).rev() {
+                let round_key: Vec<u8> = owner_key.iter().map(|byte| byte ^ round).collect();
+                recovered = rc4(&round_key, &recovered);
+            }
+            recovered
+        };
+        let padded: [u8; 32] = recovered.try_into().ok()?;
+        self.try_user(&padded)
+    }
+}
+
+/// Algorithm 2, step (a): pad or truncate `password` to 32 bytes using `PAD`.
+fn pad_password(password: &[u8]) -> [u8; 32] {
+    let mut padded = [0_u8; 32];
+    let take = password.len().min(32);
+    padded[..take].copy_from_slice(&password[..take]);
+    padded[take..].copy_from_slice(&PAD[..32 - take]);
+    padded
+}
+
+/// The file key of revisions 5 and 6 (AES-256): check `password` against `U`
+/// (and `O` when non-empty), then unwrap `UE` or `OE` with the derived key.
+fn aes256_key(
+    revision: i64,
+    password: &[u8],
+    owner: &[u8],
+    user: &[u8],
+    wrapped_user: &[u8],
+    wrapped_owner: &[u8],
+) -> Result<Vec<u8>> {
+    let password = &password[..password.len().min(127)];
+    aes256_unwrap(revision, password, user, wrapped_user, b"")
+        .or_else(|| {
+            (!password.is_empty()).then(|| user.get(..48)).flatten().and_then(|user_key| {
+                aes256_unwrap(revision, password, owner, wrapped_owner, user_key)
+            })
+        })
+        .ok_or(Error::PasswordRequired)
+}
+
+fn aes256_unwrap(
+    revision: i64,
+    password: &[u8],
+    entry: &[u8],
+    wrapped: &[u8],
+    user_key: &[u8],
+) -> Option<Vec<u8>> {
     let (Some(check), Some(validation_salt), Some(key_salt)) =
-        (user.get(..32), user.get(32..40), user.get(40..48))
+        (entry.get(..32), entry.get(32..40), entry.get(40..48))
     else {
-        return Err(Error::PasswordRequired);
+        return None;
     };
     let hash = |salt: &[u8]| {
-        if revision >= 6 { hardened_hash(salt) } else { Sha256::digest(salt).to_vec() }
+        if revision >= 6 {
+            hardened_hash(password, salt, user_key)
+        } else {
+            sha256_parts(&[password, salt, user_key])
+        }
     };
     if hash(validation_salt).get(..32) != Some(check) || wrapped.len() < 32 {
-        return Err(Error::PasswordRequired);
+        return None;
     }
-    let cipher =
-        Aes256::new_from_slice(&hash(key_salt)[..32]).map_err(|_| Error::PasswordRequired)?;
-    Ok(cbc(&cipher, [0; 16], &wrapped[..32]))
+    let cipher = Aes256::new_from_slice(&hash(key_salt)[..32]).ok()?;
+    Some(cbc(&cipher, [0; 16], &wrapped[..32]))
+}
+
+fn sha256_parts(parts: &[&[u8]]) -> Vec<u8> {
+    let mut hash = Sha256::new();
+    for part in parts {
+        hash.update(part);
+    }
+    hash.finalize().to_vec()
 }
 
 /// CBC decryption of whole blocks; a torn last block is dropped.
@@ -182,13 +269,18 @@ where
     out
 }
 
-/// Algorithm 2.B (ISO 32000-2, 7.6.4.3.4) for the empty password and no
-/// user data: rounds of AES-128-CBC and SHA-2 until the last byte allows.
-fn hardened_hash(salt: &[u8]) -> Vec<u8> {
-    let mut key = Sha256::digest(salt).to_vec();
+/// Algorithm 2.B (ISO 32000-2, 7.6.4.3.4): rounds of AES-128-CBC and SHA-2
+/// until the last byte allows. `user_key` is empty for user passwords and
+/// `&U[..48]` for owner passwords.
+fn hardened_hash(password: &[u8], salt: &[u8], user_key: &[u8]) -> Vec<u8> {
+    let mut key = sha256_parts(&[password, salt, user_key]);
     let mut round = 0_u32;
     loop {
-        let repeated: Vec<u8> = key.iter().copied().cycle().take(key.len() * 64).collect();
+        let mut unit = Vec::with_capacity(password.len() + key.len() + user_key.len());
+        unit.extend_from_slice(password);
+        unit.extend_from_slice(&key);
+        unit.extend_from_slice(user_key);
+        let repeated: Vec<u8> = unit.iter().copied().cycle().take(unit.len() * 64).collect();
         let Ok(cipher) = Aes128::new_from_slice(&key[..16]) else { return key };
         let mut encrypted = Vec::with_capacity(repeated.len());
         let mut previous: [u8; 16] = key[16..32].try_into().unwrap_or_default();
