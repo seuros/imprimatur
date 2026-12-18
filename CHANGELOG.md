@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.10.0](https://github.com/seuros/imprimatur/compare/v0.9.1...v0.10.0) (2026-12-18)
+
+
+### Features
+
+* **cli:** add render subcommand for PDF page rasterization ([#24](https://github.com/seuros/imprimatur/issues/24)) ([665f2a9](https://github.com/seuros/imprimatur/commit/665f2a9bc6bbc99f87f3704e9bcf162ac2d51c95))
+* **pdf:** preserve two-column reading order and decode PUA fi/fl ligatures ([#25](https://github.com/seuros/imprimatur/issues/25)) ([9d7ec58](https://github.com/seuros/imprimatur/commit/9d7ec58cec9a08835136b4e5c4f674f8af2bfe81))
+* **pdf:** support user and owner passwords for encrypted PDFs ([#22](https://github.com/seuros/imprimatur/issues/22)) ([fd62de0](https://github.com/seuros/imprimatur/commit/fd62de09988c18a278cc31a8cc6c98c95620b6c7))
+
 ## [0.9.1](https://github.com/seuros/imprimatur/compare/v0.9.0...v0.9.1) (2026-11-19)
 
 

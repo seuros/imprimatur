@@ -15,7 +15,7 @@ crc32fast = "1.5.2"
 datamatrix = "0.4.0"
 font-test-data = "0.10.0"
 hayro = { version = "0.10.0", default-features = false, features = ["embed-fonts", "embed-cmaps"] }
-imprimatur = { path = "ext/imprimatur_native/core", version = "0.9.1" }
+imprimatur = { path = "ext/imprimatur_native/core", version = "0.10.0" }
 libproc = "0.15.0"
 magnus = { version = "0.9.3", default-features = false }
 matryona-machines = { version = ">=0.6", default-features = false }
