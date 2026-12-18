@@ -163,7 +163,7 @@ fn invoke(
         .stdout(Stdio::from(File::create(&output_path)?))
         .stderr(Stdio::from(File::create(&error_path)?))
         .process_group(0);
-    if let Some(password) = &limits.password {
+    if let Some(password) = limits.password_str() {
         command.env(protocol::PASSWORD_ENV, password);
     } else {
         command.env_remove(protocol::PASSWORD_ENV);

@@ -22,7 +22,7 @@ const TICKS_PER_CHECK: u32 = 4096;
 ///
 /// let limits = Limits::default().max_inflated(64 * 1024 * 1024).timeout(Some(Duration::from_secs(5)));
 /// ```
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Limits {
     pub(crate) max_input: usize,
     pub(crate) max_inflated: u64,
@@ -30,20 +30,16 @@ pub struct Limits {
     pub(crate) timeout: Option<Duration>,
     pub(crate) cancel: Option<Arc<AtomicBool>>,
     pub(crate) drop_repeated: bool,
-    pub(crate) password: Option<String>,
+    password: Option<Secret>,
 }
 
-impl fmt::Debug for Limits {
+/// A password that never reaches `Debug` output.
+#[derive(Clone)]
+struct Secret(String);
+
+impl fmt::Debug for Secret {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Limits")
-            .field("max_input", &self.max_input)
-            .field("max_inflated", &self.max_inflated)
-            .field("max_depth", &self.max_depth)
-            .field("timeout", &self.timeout)
-            .field("cancel", &self.cancel)
-            .field("drop_repeated", &self.drop_repeated)
-            .field("password", &self.password.as_ref().map(|_| "[redacted]"))
-            .finish()
+        f.write_str("[redacted]")
     }
 }
 
@@ -62,6 +58,10 @@ impl Default for Limits {
 }
 
 impl Limits {
+    pub(crate) fn password_str(&self) -> Option<&str> {
+        self.password.as_ref().map(|secret| secret.0.as_str())
+    }
+
     /// The configured overall read timeout, if enabled.
     #[must_use]
     pub const fn timeout_duration(&self) -> Option<Duration> {
@@ -117,7 +117,7 @@ impl Limits {
     /// Password used to open an encrypted PDF (user or owner password).
     #[must_use]
     pub fn password(mut self, password: impl Into<String>) -> Self {
-        self.password = Some(password.into());
+        self.password = Some(Secret(password.into()));
         self
     }
 }
@@ -146,7 +146,7 @@ impl<'a> Budget<'a> {
     }
 
     pub fn password(&self) -> &str {
-        self.limits.password.as_deref().unwrap_or("")
+        self.limits.password_str().unwrap_or("")
     }
 
     /// Decompressed bytes still allowed.

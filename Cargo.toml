@@ -12,18 +12,18 @@ repository = "https://github.com/seuros/imprimatur"
 [workspace.dependencies]
 aes = "0.9.3"
 crc32fast = "1.5.2"
-datamatrix = "0.3.3"
+datamatrix = "0.4.0"
 font-test-data = "0.10.0"
-hayro = { version = "0.8.0", default-features = false, features = ["embed-fonts", "embed-cmaps"] }
+hayro = { version = "0.10.0", default-features = false, features = ["embed-fonts", "embed-cmaps"] }
 imprimatur = { path = "ext/imprimatur_native/core", version = "0.9.1" }
-libproc = "0.14.11"
+libproc = "0.15.0"
 magnus = { version = "0.9.3", default-features = false }
 matryona-machines = { version = ">=0.6", default-features = false }
 md-5 = "0.11.0"
 miniz_oxide = "0.9.1"
-nix = { version = "0.31.3", features = ["resource", "process", "signal"] }
-qrcode = { version = "0.14.1", default-features = false }
-read-fonts = "0.45.1"
+nix = { version = "0.32.0", features = ["resource", "process", "signal"] }
+qrcode = { version = "0.15.0", default-features = false }
+read-fonts = "0.47.0"
 # For rb_thread_call_without_gvl2, which magnus does not wrap; magnus's own
 # rb-sys, features and all.
 rb-sys = { version = "0.9.130", default-features = false, features = ["stable-api"] }

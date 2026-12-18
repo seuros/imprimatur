@@ -70,7 +70,7 @@ impl Crypt {
         let legacy = Legacy { revision, length, permissions, metadata, owner, user, id };
         let key = legacy
             .try_user(&pad_password(password))
-            .or_else(|| (!password.is_empty()).then(|| legacy.try_owner(password)).flatten())
+            .or_else(|| if password.is_empty() { None } else { legacy.try_owner(password) })
             .ok_or(Error::PasswordRequired)?;
         Ok(Self { key, strings, streams })
     }
@@ -276,11 +276,7 @@ fn hardened_hash(password: &[u8], salt: &[u8], user_key: &[u8]) -> Vec<u8> {
     let mut key = sha256_parts(&[password, salt, user_key]);
     let mut round = 0_u32;
     loop {
-        let mut unit = Vec::with_capacity(password.len() + key.len() + user_key.len());
-        unit.extend_from_slice(password);
-        unit.extend_from_slice(&key);
-        unit.extend_from_slice(user_key);
-        let repeated: Vec<u8> = unit.iter().copied().cycle().take(unit.len() * 64).collect();
+        let repeated = [password, &key, user_key].concat().repeat(64);
         let Ok(cipher) = Aes128::new_from_slice(&key[..16]) else { return key };
         let mut encrypted = Vec::with_capacity(repeated.len());
         let mut previous: [u8; 16] = key[16..32].try_into().unwrap_or_default();
