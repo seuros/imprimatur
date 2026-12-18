@@ -191,4 +191,23 @@ impl App {
         };
         (failure, open)
     }
+
+    /// Settles one document's run: records and reports its failure, and
+    /// says whether the next document should still be read.
+    pub fn settle(
+        self,
+        status: &mut Status,
+        out: &mut Out,
+        file: &Path,
+        open: bool,
+        result: imprimatur::Result<()>,
+    ) -> bool {
+        if !open {
+            return false;
+        }
+        let Err(error) = result else { return true };
+        let (failure, still_open) = self.report_failure(out, file, &error);
+        status.record(failure);
+        still_open
+    }
 }

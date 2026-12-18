@@ -70,7 +70,7 @@ pub(super) fn split_groups<'g>(
             groups.push(row.to_vec());
         } else {
             for &item in row {
-                if item.2.width.mul_add(0.5, item.0) <= gutter.x {
+                if is_left(item, gutter) {
                     left_col.push(item);
                 } else {
                     right_col.push(item);
@@ -301,6 +301,11 @@ fn evaluate_candidate(
     Some((split_rows, Gutter { x: gutter_x, min_gap, top_y, bottom_y }))
 }
 
+/// Whether a glyph's centre sits left of the gutter.
+fn is_left(item: Positioned<'_>, gutter: Gutter) -> bool {
+    item.2.width.mul_add(0.5, item.0) <= gutter.x
+}
+
 fn is_spanning_row(row: &[Positioned<'_>], gutter: Gutter, span_reach: f64) -> bool {
     let mut min_l = f64::MAX;
     let mut max_r = f64::MIN;
@@ -316,7 +321,7 @@ fn is_spanning_row(row: &[Positioned<'_>], gutter: Gutter, span_reach: f64) -> b
         row_sizes.push(glyph.size);
         if x < gutter.x + STRADDLE_MARGIN && right > gutter.x - STRADDLE_MARGIN {
             straddles = true;
-        } else if glyph.width.mul_add(0.5, x) <= gutter.x {
+        } else if is_left((x, 0.0, glyph), gutter) {
             left_end = left_end.max(right);
         } else {
             right_start = right_start.min(x);
@@ -342,7 +347,7 @@ fn is_tight_split_row(row: &[Positioned<'_>], gutter: Gutter, max_gutter: f64) -
         if x < gutter.x + STRADDLE_MARGIN && right > gutter.x - STRADDLE_MARGIN {
             return false;
         }
-        if glyph.width.mul_add(0.5, x) <= gutter.x {
+        if is_left((x, 0.0, glyph), gutter) {
             left_end = left_end.max(right);
         } else {
             right_start = right_start.min(x);

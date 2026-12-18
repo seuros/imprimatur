@@ -79,15 +79,8 @@ impl RunWith<&App> for Render {
         for file in &self.files {
             let mut open = true;
             let result = job.render_file(file, &mut written, &mut out, &mut open);
-            if !open {
+            if !app.settle(&mut status, &mut out, file, open, result) {
                 break;
-            }
-            if let Err(error) = result {
-                let (failure, still_open) = app.report_failure(&mut out, file, &error);
-                status.record(failure);
-                if !still_open {
-                    break;
-                }
             }
         }
         status.exit_code()

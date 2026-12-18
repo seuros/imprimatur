@@ -85,15 +85,8 @@ impl RunWith<&App> for Images {
                     if open { Ok(()) } else { Err(imprimatur::Error::Cancelled) }
                 })
             });
-            if !open {
+            if !app.settle(&mut status, &mut out, file, open, result) {
                 break;
-            }
-            if let Err(error) = result {
-                let (failure, still_open) = app.report_failure(&mut out, file, &error);
-                status.record(failure);
-                if !still_open {
-                    break;
-                }
             }
         }
         status.exit_code()
