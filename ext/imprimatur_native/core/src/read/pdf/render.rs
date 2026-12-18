@@ -135,10 +135,13 @@ fn preflight(data: &[u8], number: u32, budget: &Budget<'_>) -> Result<()> {
 }
 
 fn render(data: &[u8], number: u32, options: &RenderOptions, budget: &Budget<'_>) -> Result<Image> {
-    let pdf = Pdf::new(data.to_vec()).map_err(|error| match error {
-        LoadPdfError::Decryption(_) => Error::PasswordRequired,
-        LoadPdfError::Invalid => Error::malformed("PDF", "the renderer cannot open this document"),
-    })?;
+    let pdf =
+        Pdf::new_with_password(data.to_vec(), budget.password()).map_err(|error| match error {
+            LoadPdfError::Decryption(_) => Error::PasswordRequired,
+            LoadPdfError::Invalid => {
+                Error::malformed("PDF", "the renderer cannot open this document")
+            }
+        })?;
     budget.check()?;
     let page = pdf.pages().get(number as usize - 1).ok_or_else(|| {
         Error::malformed("PDF", "the renderer's page tree differs from the reader's")

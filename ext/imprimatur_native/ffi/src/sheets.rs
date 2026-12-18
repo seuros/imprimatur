@@ -7,7 +7,7 @@ use magnus::prelude::*;
 use magnus::{Error, IntoValue, RArray, RClass, RString, Ruby, Value as RubyValue};
 
 use crate::domain_error;
-use crate::read::without_gvl;
+use crate::read::{Keywords, without_gvl};
 
 /// The largest whole `f64` an Integer can come from exactly.
 const MAX_EXACT_INTEGER: f64 = 9_007_199_254_740_992.0;
@@ -20,14 +20,10 @@ const MAX_EXACT_INTEGER: f64 = 9_007_199_254_740_992.0;
 pub fn sheets_native(
     ruby: &Ruby,
     document: RString,
-    max_input: Option<usize>,
-    max_inflated: Option<u64>,
-    timeout: Option<f64>,
-    drop_repeated: bool,
+    keywords: Keywords,
     styles: bool,
 ) -> Result<RArray, Error> {
-    let read =
-        without_gvl(ruby, document, (max_input, max_inflated, timeout, drop_repeated), content)?;
+    let read = without_gvl(ruby, document, keywords, content)?;
     let Some(sheets) = read.sheets() else {
         let kind = if matches!(read, Content::Pdf(_)) { "a PDF" } else { "a Word document" };
         let error = imprimatur::Error::UnsupportedDocument(format!("{kind} is no spreadsheet"));

@@ -156,13 +156,19 @@ fn invoke(
     let output_path = directory.path().join("output");
     let error_path = directory.path().join("stderr");
     check(&budget, deadline)?;
-    let child = Command::new(worker)
+    let mut command = Command::new(worker);
+    command
         .args(request.arguments())
         .stdin(Stdio::from(File::open(&input_path)?))
         .stdout(Stdio::from(File::create(&output_path)?))
         .stderr(Stdio::from(File::create(&error_path)?))
-        .process_group(0)
-        .spawn()?;
+        .process_group(0);
+    if let Some(password) = &limits.password {
+        command.env(protocol::PASSWORD_ENV, password);
+    } else {
+        command.env_remove(protocol::PASSWORD_ENV);
+    }
+    let child = command.spawn()?;
     let mut child = Running { child, finished: false };
     let failure = match supervise(&mut child, &budget, deadline, process.memory_bytes) {
         Ok(status) if status.success() => check_finished(&budget, deadline).err(),

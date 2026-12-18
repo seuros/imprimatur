@@ -23,26 +23,26 @@ module Imprimatur
 
     # @see Imprimatur.markdown
     def self.markdown(document, max_bytes: nil, **)
-      Native.markdown(read(document, max_bytes), *limits(max_bytes:, **))
+      Native.markdown(read(document, max_bytes), limits(max_bytes:, **))
     end
 
     # @see Imprimatur.content
     def self.content(document, styles: false, max_bytes: nil, **)
       bytes = read(document, max_bytes)
-      JSON.parse(Native.content(bytes, *limits(max_bytes:, **), styles ? true : false), symbolize_names: true)
+      JSON.parse(Native.content(bytes, limits(max_bytes:, **), styles ? true : false), symbolize_names: true)
     end
 
     # @see Imprimatur.images
     def self.images(document, max_bytes: nil, **)
-      Native.images(read(document, max_bytes), *limits(max_bytes:, **)).map do |data, description|
+      Native.images(read(document, max_bytes), limits(max_bytes:, **)).map do |data, description|
         found = JSON.parse(description, symbolize_names: true)
         Image.new(data:, **Image.members.drop(1).to_h { [it, found[it]] })
       end
     end
 
     # @api private
-    def self.limits(timeout: 60, max_bytes: nil, max_inflated: nil, drop_repeated: false)
-      [max_bytes, max_inflated, timeout && Float(timeout), drop_repeated ? true : false]
+    def self.limits(timeout: 60, max_bytes: nil, max_inflated: nil, drop_repeated: false, password: nil)
+      [max_bytes, max_inflated, timeout && Float(timeout), drop_repeated ? true : false, password]
     end
 
     # A path or an IO is read no further than +max_bytes+ (one byte past it

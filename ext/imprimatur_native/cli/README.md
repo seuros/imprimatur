@@ -55,7 +55,8 @@ format, size and place on its page.
 
 The format is told by the content, not the name. Reads are bounded:
 `--timeout` (60 seconds), `--max-bytes` (512 MiB), `--max-inflated` (1 GiB
-of decompressed data), so a hostile document fails fast.
+of decompressed data), so a hostile document fails fast. Encrypted PDFs accept
+`--password` (or `IMPRIMATUR_PASSWORD`).
 
 For `md` and `images`, a document that fails does not stop the others; the
 exit status is the first failure's, so scripts can branch on it:

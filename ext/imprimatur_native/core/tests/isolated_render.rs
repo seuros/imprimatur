@@ -127,3 +127,23 @@ fn a_thrown_decompression_limit_preserves_healthy_neighbors() {
     assert_eq!(result.pages[2].text, "Healt");
     assert!(result.pages[2].truncated, "recovery must not renew the aggregate output cap");
 }
+
+#[test]
+fn real_worker_passes_password_across_process_boundary() {
+    let worker = Path::new(env!("CARGO_BIN_EXE_imprimatur-render-worker"));
+    let locked = include_bytes!("../src/read/pdf/tests/password-pypdf.pdf");
+    let process = ProcessLimits::default();
+    let read = ReadOptions::default();
+    let render = RenderOptions { max_side: 300, ..RenderOptions::default() };
+
+    assert_matches!(
+        info_isolated(worker, locked, &Limits::default(), &process),
+        Err(Error::PasswordRequired)
+    );
+    let limits = Limits::default().password("secret");
+    assert_eq!(info_isolated(worker, locked, &limits, &process).unwrap().page_count, 2);
+    let pages = pages_isolated(worker, locked, &read, &limits, &process).unwrap();
+    assert!(pages.pages[0].text.contains("A Simple PDF File"));
+    let image = render_page_isolated(worker, locked, 1, &render, &limits, &process).unwrap();
+    assert!(image.data.starts_with(b"\x89PNG\r\n\x1a\n"));
+}

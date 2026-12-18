@@ -18,6 +18,10 @@ pub struct LimitFlags {
     /// Decompressed data allowed per document, in bytes (1 GiB by default)
     #[usage(long, value_name = "BYTES", help_heading = "Limits")]
     pub max_inflated: Option<u64>,
+
+    /// Password to open an encrypted PDF
+    #[usage(long, env = "IMPRIMATUR_PASSWORD", value_name = "PASSWORD")]
+    pub password: Option<String>,
 }
 
 impl LimitFlags {
@@ -43,6 +47,9 @@ impl LimitFlags {
         }
         if let Some(bytes) = self.max_inflated {
             limits = limits.max_inflated(bytes);
+        }
+        if let Some(password) = &self.password {
+            limits = limits.password(password);
         }
         Ok(limits)
     }
