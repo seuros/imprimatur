@@ -27,7 +27,29 @@ pub fn pages(
     let mut blocks = Vec::new();
     for (index, (number, page)) in (1..).zip(pages).enumerate() {
         paragraph.clear();
+        let mut table_idx = 0_usize;
+        let push_table = |blocks: &mut Vec<Placed>, table: &super::PageTable| {
+            blocks.push(Placed {
+                block: Block::Table(table.grid.clone()),
+                bounds: Some(Bounds {
+                    left: table.left,
+                    top: page.height - table.top_y,
+                    right: table.right,
+                    bottom: page.height - table.bottom_y,
+                }),
+            });
+        };
         for line in page.lines.iter().filter(kept) {
+            while let Some(table) = page.tables.get(table_idx)
+                && (line.turns != 0 || table.top_y >= line.y)
+            {
+                if !paragraph.is_empty() {
+                    blocks.push(block(page, &paragraph, body, &levels));
+                    paragraph.clear();
+                }
+                push_table(&mut blocks, table);
+                table_idx += 1;
+            }
             if let Some(last) = paragraph.last()
                 && !continues(last, line)
             {
@@ -38,6 +60,9 @@ pub fn pages(
         }
         if !paragraph.is_empty() {
             blocks.push(block(page, &paragraph, body, &levels));
+        }
+        for table in &page.tables[table_idx..] {
+            push_table(&mut blocks, table);
         }
         #[expect(
             clippy::drain_collect,
@@ -237,6 +262,13 @@ fn body_size(pages: &[PageLines], kept: &impl Fn(&&Line) -> bool) -> f64 {
         #[expect(clippy::cast_possible_truncation, reason = "font sizes are small")]
         let key = (line.size * 2.0).round() as i64;
         *counts.entry(key).or_default() += line.span.len();
+    }
+    for table in pages.iter().flat_map(|page| &page.tables) {
+        if table.font_size > 0.0 && table.char_count > 0 {
+            #[expect(clippy::cast_possible_truncation, reason = "font sizes are small")]
+            let key = (table.font_size * 2.0).round() as i64;
+            *counts.entry(key).or_default() += table.char_count;
+        }
     }
     #[expect(clippy::cast_precision_loss, reason = "a small integer")]
     counts

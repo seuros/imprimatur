@@ -5,6 +5,7 @@
 
 mod geometry;
 mod operands;
+mod rules;
 mod state;
 #[cfg(test)]
 mod tests;
@@ -22,6 +23,8 @@ use crate::read::span;
 use crate::{Error, Result};
 use geometry::{Frame, IDENTITY, Matrix, multiply, quarter_turns};
 use operands::{Operand, inline_image, operand};
+use rules::Path;
+pub use rules::Rule;
 use state::{Cursor, State};
 
 /// A glyph where it shows: its origin and advance along the baseline, in
@@ -55,6 +58,7 @@ pub enum Drawing {
 pub struct PageText {
     pub text: String,
     pub glyphs: Vec<Glyph>,
+    pub rules: Vec<Rule>,
     pub images: usize,
     /// The displayed page: width and height.
     pub size: (f64, f64),
@@ -108,6 +112,7 @@ fn run(
     out.size = frame.size;
     out.text.clear();
     out.glyphs.clear();
+    out.rules.clear();
     out.images = 0;
     out.truncated = false;
     let content = match page.contents.as_slice() {
@@ -160,6 +165,7 @@ impl Run<'_, '_> {
         budget.nest(depth)?;
         let mut stack: Vec<State> = Vec::new();
         let mut cursor = Cursor::START;
+        let mut path = Path::new(self.rotation, self.page.size);
         let (mut operands, mut items): (Vec<Operand<'_>>, Vec<Operand<'_>>) =
             (Vec::new(), Vec::new());
         let mut lexer = Lexer::new(content, 0);
@@ -238,6 +244,9 @@ impl Run<'_, '_> {
                         let image = Drawing::Inline { dict, data: data.to_vec() };
                         drawn.push(Drawn { image, ctm: state.ctm });
                     }
+                }
+                op if self.drawn.is_none() => {
+                    path.operator(op, &operands, &state.ctm, &mut self.page.rules);
                 }
                 _ => {}
             }

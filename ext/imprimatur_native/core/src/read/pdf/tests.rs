@@ -24,7 +24,7 @@ fn reads_what_the_writer_wrote() {
         text.starts_with("# Quarterly report\n\n## Sales\n\nRevenue was up 12% this quarter.\n"),
         "{text}"
     );
-    assert!(text.contains("Region Q1") && text.contains("North 12.5"), "{text}");
+    assert!(text.contains("| Region | Q1 |\n| --- | --- |\n| North | 12.5 |\n"), "{text}");
     assert!(text.contains("<!-- page 4 -->\n\nAppendix page.\n"), "{text}");
     assert!(!text.contains("1 / 4"), "page numbers repeat in the footer: {text}");
 }

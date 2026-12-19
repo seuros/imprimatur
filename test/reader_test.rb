@@ -269,4 +269,18 @@ class ReaderTest < Minitest::Test
     assert_includes Imprimatur.markdown(locked, password: 'secret'), 'A Simple PDF File'
     assert_equal({ page_count: 2, encrypted: true }, Imprimatur.pdf_info(locked, password: 'secret'))
   end
+
+  def test_recovers_tables_from_pdf
+    pdf = Imprimatur.pdf do |doc|
+      doc.heading('Invoice')
+      doc.table([['Item', 'Qty', 'Total'], ['Silk', '4', '$400'], ['Wool', '', '$120']], header: true)
+    end
+
+    assert_equal "# Invoice\n\n| Item | Qty | Total |\n| --- | --- | --- |\n| Silk | 4 | $400 |\n| Wool |  | $120 |\n",
+                 Imprimatur.markdown(pdf)
+    table = Imprimatur.content(pdf)[:pages].first[:blocks][1]
+    assert_equal 'table', table[:type]
+    assert_operator table[:bounds][:left], :<, table[:bounds][:right]
+    assert_equal %w[Wool $120], table[:rows][2][:cells].map { it[:value] }
+  end
 end

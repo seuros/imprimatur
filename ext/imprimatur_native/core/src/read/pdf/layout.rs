@@ -5,6 +5,7 @@
 mod bidi;
 mod blocks;
 mod columns;
+mod tables;
 #[cfg(test)]
 mod tests;
 
@@ -12,6 +13,7 @@ use std::ops::Range;
 
 use self::bidi::{Scratch, is_mark};
 pub use self::blocks::pages;
+pub use self::tables::PageTable;
 use super::content::{Glyph, PageText};
 use crate::read::span;
 use crate::script::Counts;
@@ -49,6 +51,7 @@ pub struct Line {
 pub struct PageLines {
     pub text: String,
     pub lines: Vec<Line>,
+    pub tables: Vec<PageTable>,
     pub height: f64,
     pub images: u32,
 }
@@ -66,6 +69,7 @@ pub fn lines(page: &PageText) -> PageLines {
     let out = PageLines {
         text: String::with_capacity(page.text.len() + page.text.len() / 8),
         lines: Vec::new(),
+        tables: Vec::new(),
         height,
         images: u32::try_from(page.images).unwrap_or(u32::MAX),
     };
@@ -91,17 +95,116 @@ pub fn lines(page: &PageText) -> PageLines {
             (x, y, glyph)
         }));
         glyphs.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.total_cmp(&b.0)));
-        if turns == 0
-            && let Some(groups) = columns::split_groups(&glyphs, page.size.0, height, right_to_left)
-        {
-            for mut group in groups {
-                emitter.emit(&mut group, turns);
-            }
+        if turns == 0 {
+            emit_upright(page, &mut glyphs, height, right_to_left, &mut emitter);
         } else {
             emitter.emit(&mut glyphs, turns);
         }
     }
     emitter.out
+}
+
+pub(super) struct LineMetrics {
+    pub right: f64,
+    pub y: f64,
+    pub size: f64,
+    pub bold: bool,
+}
+
+/// Formats one sorted row of glyphs into `out`, applying word-gap spacing,
+/// fake-bold deduplication, and UAX #9 `BiDi` reading order.
+pub(super) fn format_line_text<'p>(
+    page: &'p PageText,
+    row: &[(f64, f64, &Glyph)],
+    right_to_left: bool,
+    pieces: &mut Vec<&'p str>,
+    scratch: &mut Scratch,
+    out: &mut String,
+) -> LineMetrics {
+    pieces.clear();
+    let mut previous: Option<(f64, &Glyph, &str)> = None;
+    let (mut size, mut bold, mut count) = (0.0_f64, 0_usize, 0_usize);
+    let mut right = f64::MIN;
+    for &(x, _, glyph) in row {
+        let glyph_text = &page.text[glyph.text.start as usize..glyph.text.end as usize];
+        if let Some((previous_x, last, last_text)) = previous {
+            if last_text == glyph_text && (x - previous_x).abs() < 0.2 * glyph.size.max(1.0) {
+                continue;
+            }
+            let gap = x - (previous_x + last.width);
+            let blank = glyph_text.starts_with(' ')
+                || last_text.ends_with(' ')
+                || glyph_text.starts_with(is_mark);
+            if !blank && gap > WORD_GAP * glyph.size.min(last.size).max(1.0) {
+                pieces.push(" ");
+            }
+        }
+        pieces.push(glyph_text);
+        right = right.max(x + glyph.width);
+        size = size.max(glyph.size);
+        bold += usize::from(glyph.bold);
+        count += 1;
+        previous = Some((x, glyph, glyph_text));
+    }
+    bidi::reading_order(pieces, right_to_left, scratch);
+    let start = out.len();
+    for ch in pieces.iter().flat_map(|piece| piece.chars()) {
+        if ch == ' ' && (out.len() == start || out.ends_with(' ')) {
+            continue;
+        }
+        out.push(ch);
+    }
+    if out.ends_with(' ') {
+        out.pop();
+    }
+    let y = row.first().map_or(0.0, |&(_, y, _)| y);
+    LineMetrics { right, y, size, bold: bold * 2 > count }
+}
+
+fn emit_upright<'p>(
+    page: &'p PageText,
+    glyphs: &mut [(f64, f64, &'p Glyph)],
+    height: f64,
+    right_to_left: bool,
+    emitter: &mut LineEmitter<'p>,
+) {
+    let mut used = vec![false; glyphs.len()];
+    let mut page_tables = tables::extract_primary(page, glyphs, &mut used, right_to_left);
+    if page_tables.is_empty() {
+        if let Some(groups) = columns::split_groups(glyphs, page.size.0, height, right_to_left) {
+            for mut group in groups {
+                emitter.emit(&mut group, 0);
+            }
+        } else {
+            emitter.emit(glyphs, 0);
+        }
+        return;
+    }
+    let remaining: Vec<(f64, f64, &'p Glyph)> =
+        glyphs.iter().enumerate().filter_map(|(idx, &item)| (!used[idx]).then_some(item)).collect();
+
+    // Split remaining upright text into vertical bands around extracted tables
+    // so two-column prose above and below a spanning table stays in order.
+    let mut cuts: Vec<f64> =
+        page_tables.iter().map(|t| f64::midpoint(t.top_y, t.bottom_y)).collect();
+    cuts.sort_by(|a, b| b.total_cmp(a));
+    let mut band_top = f64::INFINITY;
+    for cut in cuts.into_iter().chain(std::iter::once(f64::NEG_INFINITY)) {
+        let mut band: Vec<(f64, f64, &'p Glyph)> =
+            remaining.iter().copied().filter(|&(_, y, _)| y <= band_top && y > cut).collect();
+        if !band.is_empty() {
+            if let Some(groups) = columns::split_groups(&band, page.size.0, height, right_to_left) {
+                for mut group in groups {
+                    emitter.emit(&mut group, 0);
+                }
+            } else {
+                emitter.emit(&mut band, 0);
+            }
+        }
+        band_top = cut;
+    }
+    page_tables.sort_by(|a, b| b.top_y.total_cmp(&a.top_y));
+    emitter.out.tables = page_tables;
 }
 
 struct LineEmitter<'p> {
@@ -220,53 +323,26 @@ fn line<'p>(
     scratch: &mut Scratch,
     out: &mut PageLines,
 ) {
-    // Glyph texts and the spaces between them, left to right as drawn.
-    pieces.clear();
-    let mut previous: Option<(f64, &Glyph, &str)> = None;
-    let (mut size, mut bold, mut count) = (0.0_f64, 0_usize, 0_usize);
-    let mut right = f64::MIN;
-    for &(x, _, glyph) in row {
-        let glyph_text = &page.text[glyph.text.start as usize..glyph.text.end as usize];
-        if let Some((previous_x, last, last_text)) = previous {
-            if last_text == glyph_text && (x - previous_x).abs() < 0.2 * glyph.size.max(1.0) {
-                continue;
-            }
-            let gap = x - (previous_x + last.width);
-            let blank = glyph_text.starts_with(' ')
-                || last_text.ends_with(' ')
-                || glyph_text.starts_with(is_mark);
-            if !blank && gap > WORD_GAP * glyph.size.min(last.size).max(1.0) {
-                pieces.push(" ");
-            }
-        }
-        pieces.push(glyph_text);
-        right = right.max(x + glyph.width);
-        size = size.max(glyph.size);
-        bold += usize::from(glyph.bold);
-        count += 1;
-        previous = Some((x, glyph, glyph_text));
-    }
-    bidi::reading_order(pieces, right_to_left, scratch);
-    // Spaces collapsed and trimmed on the way in.
     let start = out.text.len();
-    for ch in pieces.iter().flat_map(|piece| piece.chars()) {
-        if ch == ' ' && (out.text.len() == start || out.text.ends_with(' ')) {
-            continue;
-        }
-        out.text.push(ch);
-    }
-    if out.text.ends_with(' ') {
-        out.text.pop();
-    }
+    let metrics = format_line_text(page, row, right_to_left, pieces, scratch, &mut out.text);
     if out.text.len() == start {
         return;
     }
     let (left, y, _) = row[0];
     let span = span::end(&out.text[..start])..span::end(&out.text);
-    let bold = bold * 2 > count;
     let text = span::slice(&out.text, &span);
     let repeat = repeat_key(text, left, y, turns);
-    out.lines.push(Line { span, y, left, right, size, bold, turns, margin: 0, repeat });
+    out.lines.push(Line {
+        span,
+        y,
+        left,
+        right: metrics.right,
+        size: metrics.size,
+        bold: metrics.bold,
+        turns,
+        margin: 0,
+        repeat,
+    });
 }
 
 /// A hash of a line's text with digits as `#` and ASCII letters lowercased
