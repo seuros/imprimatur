@@ -6,6 +6,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+#[cfg(feature = "render")]
+use super::pdf::OcrOptions;
 use crate::{Error, Result};
 
 const MIB: u64 = 1024 * 1024;
@@ -31,6 +33,8 @@ pub struct Limits {
     pub(crate) cancel: Option<Arc<AtomicBool>>,
     pub(crate) drop_repeated: bool,
     password: Option<Secret>,
+    #[cfg(feature = "render")]
+    ocr: Option<OcrOptions>,
 }
 
 /// A password that never reaches `Debug` output.
@@ -53,6 +57,8 @@ impl Default for Limits {
             cancel: None,
             drop_repeated: false,
             password: None,
+            #[cfg(feature = "render")]
+            ocr: None,
         }
     }
 }
@@ -120,6 +126,14 @@ impl Limits {
         self.password = Some(Secret(password.into()));
         self
     }
+
+    /// Enables OCR fallback on PDF pages that have no text layer.
+    #[cfg(feature = "render")]
+    #[must_use]
+    pub fn ocr(mut self, options: OcrOptions) -> Self {
+        self.ocr = Some(options);
+        self
+    }
 }
 
 /// One read's consumption. Single-threaded: a read runs on one thread.
@@ -147,6 +161,26 @@ impl<'a> Budget<'a> {
 
     pub fn password(&self) -> &str {
         self.limits.password_str().unwrap_or("")
+    }
+
+    #[cfg(feature = "render")]
+    pub(crate) const fn ocr(&self) -> Option<&OcrOptions> {
+        self.limits.ocr.as_ref()
+    }
+
+    #[cfg(feature = "render")]
+    pub(crate) const fn deadline(&self) -> Option<Instant> {
+        self.deadline
+    }
+
+    /// A clone of the read's limits with `timeout` trimmed to the remaining
+    /// wall-clock deadline.
+    #[cfg(feature = "render")]
+    pub(crate) fn remaining_limits(&self) -> Limits {
+        let Some(deadline) = self.deadline else {
+            return self.limits.clone();
+        };
+        self.limits.clone().timeout(Some(deadline.saturating_duration_since(Instant::now())))
     }
 
     /// Decompressed bytes still allowed.

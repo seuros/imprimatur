@@ -8,7 +8,7 @@ use imprimatur::read::json;
 use serde_json::Value as Json;
 use usage_rs::{Args, RunWith};
 
-use super::limits::LimitFlags;
+use super::limits::{LimitFlags, OcrFlags};
 use crate::app::{self, App, Out, Status};
 
 /// Print documents as Markdown
@@ -46,7 +46,8 @@ use crate::app::{self, App, Out, Status};
     example("imprimatur md -o notes/ *.docx", help = "Write notes/NAME.md for each"),
     example("curl -s $URL | imprimatur md -", help = "Read standard input"),
     example("imprimatur --json md sales.xlsx", help = "Typed cells, as JSON"),
-    example("imprimatur md --drop-repeated stamped.pdf", help = "Drop a repeated watermark")
+    example("imprimatur md --drop-repeated stamped.pdf", help = "Drop a repeated watermark"),
+    example("imprimatur md --ocr scan.pdf", help = "OCR scanned PDF pages with tesseract")
 )]
 pub struct Markdown {
     /// Documents to read; `-` reads standard input
@@ -63,6 +64,9 @@ pub struct Markdown {
     pub drop_repeated: bool,
 
     #[usage(flatten)]
+    pub ocr: OcrFlags,
+
+    #[usage(flatten)]
     pub limits: LimitFlags,
 }
 
@@ -70,7 +74,7 @@ impl RunWith<&App> for Markdown {
     type Output = ExitCode;
 
     fn run_with(self, app: &App) -> ExitCode {
-        let limits = match self.limits.checked() {
+        let limits = match self.limits.checked().and_then(|limits| self.ocr.apply(limits)) {
             Ok(limits) => limits.drop_repeated(self.drop_repeated),
             Err(status) => return status,
         };

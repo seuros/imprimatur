@@ -160,3 +160,89 @@ fn reports_bad_pages_non_pdfs_and_out_of_range_pages() {
     assert!(out_dir.join("two-p1.png").exists(), "remaining PDFs must still render");
     assert!(out_dir.join("two-p2.png").exists(), "remaining PDFs must still render");
 }
+
+fn pdf_from_objects(objects: &[Vec<u8>]) -> Vec<u8> {
+    let mut out = b"%PDF-1.7\n%\xE2\xE3\xCF\xD3\n".to_vec();
+    let mut offsets = Vec::new();
+    for (number, body) in (1..).zip(objects) {
+        offsets.push(out.len());
+        writeln!(out, "{number} 0 obj").unwrap();
+        out.extend_from_slice(body);
+        out.extend_from_slice(b"\nendobj\n");
+    }
+    let xref = out.len();
+    write!(out, "xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1).unwrap();
+    for offset in offsets {
+        writeln!(out, "{offset:010} 00000 n ").unwrap();
+    }
+    write!(
+        out,
+        "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+        objects.len() + 1
+    )
+    .unwrap();
+    out
+}
+
+fn scanned_pdf() -> Vec<u8> {
+    let mut img = b"<< /Type /XObject /Subtype /Image /Width 2 /Height 2 \
+        /ColorSpace /DeviceGray /BitsPerComponent 8 /Length 4 >>\nstream\n"
+        .to_vec();
+    img.extend_from_slice(&[255; 4]);
+    img.extend_from_slice(b"\nendstream");
+    pdf_from_objects(&[
+        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec(),
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R \
+          /Resources << /XObject << /Scan 5 0 R >> >> >>"
+            .to_vec(),
+        b"<< /Length 31 >>\nstream\nq 612 0 0 792 0 0 cm /Scan Do Q\nendstream".to_vec(),
+        img,
+    ])
+}
+
+#[test]
+fn ocr_flag_reads_and_greps_scanned_pdfs_via_tesseract_on_path() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = TempDir::new().unwrap();
+    let scan = dir.path().join("scan.pdf");
+    std::fs::write(&scan, scanned_pdf()).unwrap();
+    let scan_arg = scan.to_string_lossy().into_owned();
+
+    assert_eq!(run(&["md", &scan_arg]).status.code(), Some(3));
+    assert_eq!(run(&["md", "--ocr-lang", "-bad", &scan_arg]).status.code(), Some(2));
+
+    let fake_bin = dir.path().join("bin");
+    std::fs::create_dir(&fake_bin).unwrap();
+    let tesseract = fake_bin.join("tesseract");
+    std::fs::write(
+        &tesseract,
+        "#!/bin/sh\ncat >/dev/null\n\
+         printf 'level\\tpage_num\\tblock_num\\tpar_num\\tline_num\\tword_num\\t'\n\
+         printf 'left\\ttop\\twidth\\theight\\tconf\\ttext\\n'\n\
+         printf '1\\t1\\t0\\t0\\t0\\t0\\t0\\t0\\t612\\t792\\t-1\\t\\n'\n\
+         printf '4\\t1\\t1\\t1\\t1\\t0\\t72\\t100\\t200\\t20\\t-1\\t\\n'\n\
+         printf '5\\t1\\t1\\t1\\t1\\t1\\t72\\t100\\t90\\t20\\t95.0\\tOrganic\\n'\n\
+         printf '5\\t1\\t1\\t1\\t1\\t2\\t172\\t100\\t90\\t20\\t95.0\\taudit\\n'\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&tesseract, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let path_env = format!("{}:{}", fake_bin.display(), std::env::var("PATH").unwrap_or_default());
+
+    let md = Command::new(env!("CARGO_BIN_EXE_imprimatur"))
+        .args(["md", "--ocr", &scan_arg])
+        .env("PATH", &path_env)
+        .output()
+        .unwrap();
+    assert!(md.status.success(), "{md:?}");
+    assert_eq!(String::from_utf8(md.stdout).unwrap().trim(), "Organic audit");
+
+    let grep = Command::new(env!("CARGO_BIN_EXE_imprimatur"))
+        .args(["grep", "--ocr", "Organic", &scan_arg])
+        .env("PATH", &path_env)
+        .output()
+        .unwrap();
+    assert!(grep.status.success(), "{grep:?}");
+    assert_eq!(String::from_utf8(grep.stdout).unwrap().trim(), "p1: Organic audit");
+}

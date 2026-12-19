@@ -26,10 +26,11 @@ fn parses_markdown_and_its_alias() {
     assert!((markdown.limits.timeout - 2.5).abs() < f64::EPSILON);
     assert_eq!((markdown.limits.max_bytes, markdown.limits.max_inflated), (None, None));
 
-    let cli = parse(&["markdown", "a.xlsx", "--json"]).unwrap();
+    let cli = parse(&["markdown", "a.xlsx", "--json", "--ocr-lang", "eng+ara"]).unwrap();
     assert!(cli.json, "--json is global");
     let Commands::Markdown(markdown) = cli.command else { panic!("{:?}", cli.command) };
     assert_matches!(markdown.limits, LimitFlags { timeout: 60.0, max_bytes: None, .. });
+    assert_eq!(markdown.ocr.ocr_lang.as_deref(), Some("eng+ara"));
 }
 
 #[test]
@@ -98,7 +99,15 @@ fn help_lists_the_exit_codes_and_examples() {
     const PAGES: &[(&str, &[&str])] = &[
         (
             "markdown",
-            &["--output", "--timeout", "--max-bytes", "imprimatur md -o notes/", "Exit status:"],
+            &[
+                "--output",
+                "--ocr",
+                "--ocr-lang",
+                "--timeout",
+                "--max-bytes",
+                "imprimatur md -o notes/",
+                "Exit status:",
+            ],
         ),
         ("grep", &["--context", "--files-with-matches", "§Scope", "imprimatur grep -l GOTS"]),
         (

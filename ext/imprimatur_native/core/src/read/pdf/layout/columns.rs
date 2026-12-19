@@ -110,7 +110,7 @@ struct Gap {
 }
 
 fn detect_gutter(glyphs: &[Positioned<'_>], page_width: f64, page_height: f64) -> Option<Gutter> {
-    if page_width <= 1.0 || page_height <= 1.0 || glyphs.len() < MIN_SPLIT_ROWS * 4 {
+    if page_width <= 1.0 || page_height <= 1.0 {
         return None;
     }
     let body_min_y = page_height * 0.03;
@@ -118,13 +118,15 @@ fn detect_gutter(glyphs: &[Positioned<'_>], page_width: f64, page_height: f64) -
 
     let mut body: Vec<Positioned<'_>> = Vec::with_capacity(glyphs.len());
     let mut sizes: Vec<f64> = Vec::with_capacity(glyphs.len());
+    let mut body_chars = 0_usize;
     for &item @ (x, y, glyph) in glyphs {
         if glyph.width > 0.0 && y >= body_min_y && y <= body_max_y && x >= 0.0 && x < page_width {
             body.push(item);
             sizes.push(glyph.size);
+            body_chars += glyph.text.len();
         }
     }
-    if body.len() < MIN_SPLIT_ROWS * 4 {
+    if body_chars < MIN_SPLIT_ROWS * 4 {
         return None;
     }
 
@@ -187,28 +189,30 @@ fn collect_rows(
 ) -> (Vec<RowSummary>, Vec<Gap>, usize) {
     let mut rows: Vec<RowSummary> = Vec::new();
     let mut gaps: Vec<Gap> = Vec::new();
-    let mut spans: Vec<(f64, f64)> = Vec::new();
+    let mut spans: Vec<(f64, f64, usize)> = Vec::new();
     let mut row_sizes: Vec<f64> = Vec::new();
     let mut rows_with_gap = 0_usize;
 
     let mut start = 0;
     while start < body.len() {
         let end = row_end(body, start);
-        if end - start >= 4 {
-            let slice = &body[start..end];
+        let slice = &body[start..end];
+        let total_chars: usize = slice.iter().map(|&(_, _, g)| g.text.len()).sum();
+        if total_chars >= 4 && slice.len() >= 2 {
             row_sizes.clear();
             row_sizes.extend(slice.iter().map(|&(_, _, g)| g.size));
             row_sizes.sort_by(f64::total_cmp);
             let row_size = row_sizes[row_sizes.len() / 2].max(1.0);
             let row_min_gap = min_gutter.max(row_size * ROW_WORD_GAP_FACTOR);
             spans.clear();
-            spans.extend(slice.iter().map(|&(x, _, g)| (x, x + g.width)));
+            spans.extend(slice.iter().map(|&(x, _, g)| (x, x + g.width, g.text.len())));
             spans.sort_by(|a, b| a.0.total_cmp(&b.0));
             let first_l = spans[0].0;
-            let last_r = spans.iter().map(|&(_, r)| r).fold(f64::MIN, f64::max);
+            let last_r = spans.iter().map(|&(_, r, _)| r).fold(f64::MIN, f64::max);
             let gap_start = gaps.len();
             let mut prefix_max_r = spans[0].1;
-            for (index, &(next_l, next_r)) in spans.iter().enumerate().skip(1) {
+            let mut prefix_chars = spans[0].2;
+            for &(next_l, next_r, chars) in spans.iter().skip(1) {
                 if next_l - prefix_max_r >= row_min_gap
                     && prefix_max_r + STRADDLE_MARGIN <= search_high
                     && next_l - STRADDLE_MARGIN >= search_low
@@ -216,11 +220,12 @@ fn collect_rows(
                     gaps.push(Gap {
                         left_end: prefix_max_r,
                         right_start: next_l,
-                        left_n: index,
-                        right_n: spans.len() - index,
+                        left_n: prefix_chars,
+                        right_n: total_chars - prefix_chars,
                     });
                 }
                 prefix_max_r = prefix_max_r.max(next_r);
+                prefix_chars += chars;
             }
             if gaps.len() > gap_start {
                 rows_with_gap += 1;
@@ -359,6 +364,6 @@ fn is_tight_split_row(row: &[Positioned<'_>], gutter: Gutter, max_gutter: f64) -
     } else {
         // A single-side continuation line inside the column body (for example
         // the last short line of a column) stays inside its column.
-        row.len() >= MIN_COLUMN_GLYPHS
+        row.iter().map(|&(_, _, g)| g.text.len()).sum::<usize>() >= MIN_COLUMN_GLYPHS
     }
 }

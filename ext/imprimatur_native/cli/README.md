@@ -9,6 +9,7 @@ binary.
 cargo install imprimatur-cli
 
 imprimatur markdown audit.pdf                 # Markdown on stdout
+imprimatur md --ocr scan.pdf                  # OCR scanned PDF pages via tesseract
 imprimatur md -o notes/ *.docx *.xlsx         # notes/NAME.md for each
 curl -s "$URL" | imprimatur md -              # standard input
 imprimatur --json md sales.xlsx               # the structure, as JSON
@@ -66,7 +67,8 @@ and page number.
 The format is told by the content, not the name. Reads are bounded:
 `--timeout` (60 seconds), `--max-bytes` (512 MiB), `--max-inflated` (1 GiB
 of decompressed data), so a hostile document fails fast. Encrypted PDFs accept
-`--password` (or `IMPRIMATUR_PASSWORD`).
+`--password` (or `IMPRIMATUR_PASSWORD`). Scanned PDF pages can be read with
+`--ocr` (and `--ocr-lang`, default `eng`) when `tesseract` is installed.
 
 For `md` and `images`, a document that fails does not stop the others; the
 exit status is the first failure's, so scripts can branch on it:

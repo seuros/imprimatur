@@ -269,4 +269,53 @@ class ReaderTest < Minitest::Test
     assert_includes Imprimatur.markdown(locked, password: 'secret'), 'A Simple PDF File'
     assert_equal({ page_count: 2, encrypted: true }, Imprimatur.pdf_info(locked, password: 'secret'))
   end
+
+  def test_ocr_validates_language_and_recognizes_scanned_pdf
+    scan = two_page_scanned_pdf
+    assert_raises(Imprimatur::NoTextLayer) { Imprimatur.markdown(scan) }
+    assert_raises(ArgumentError) { Imprimatur.markdown(scan, ocr: '-bad') }
+    assert_raises(ArgumentError) { Imprimatur.markdown(scan, ocr: 123) }
+
+    Dir.mktmpdir do |dir|
+      stub = File.join(dir, 'tesseract')
+      counter = File.join(dir, 'count')
+      File.write(stub, <<~SH)
+        #!/bin/sh
+        cat >/dev/null
+        n=$(($(cat "#{counter}" 2>/dev/null || echo 0) + 1))
+        printf '%s' "$n" >"#{counter}"
+        printf 'level\\tpage_num\\tblock_num\\tpar_num\\tline_num\\tword_num\\t'
+        printf 'left\\ttop\\twidth\\theight\\tconf\\ttext\\n'
+        printf '1\\t1\\t0\\t0\\t0\\t0\\t0\\t0\\t612\\t792\\t-1\\t\\n'
+        printf '4\\t1\\t1\\t1\\t1\\t0\\t72\\t100\\t200\\t20\\t-1\\t\\n'
+        printf '5\\t1\\t1\\t1\\t1\\t1\\t72\\t100\\t140\\t20\\t95.0\\tRubyPage%s\\n' "$n"
+      SH
+      File.chmod(0o755, stub)
+      previous = ENV.fetch('PATH', nil)
+      ENV['PATH'] = "#{dir}:#{previous}"
+      assert_equal "RubyPage1\n\n<!-- page 2 -->\n\nRubyPage2\n", Imprimatur.markdown(scan, ocr: true)
+      content = Imprimatur.content(scan, ocr: 'eng')
+      assert_equal %w[RubyPage3 RubyPage4], content[:pages].map { it[:blocks].first[:text] }
+    ensure
+      ENV['PATH'] = previous
+    end
+  end
+
+  private
+
+  def two_page_scanned_pdf
+    page = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 5 0 R ' \
+           '/Resources << /XObject << /Scan 6 0 R >> >> >>'
+    PdfFixture.of [
+      '<< /Type /Catalog /Pages 2 0 R >>',
+      '<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>',
+      page,
+      page,
+      PdfFixture.stream('', 'q 612 0 0 792 0 0 cm /Scan Do Q'),
+      PdfFixture.stream(
+        '/Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceGray /BitsPerComponent 8',
+        "\xFF\xFF\xFF\xFF"
+      )
+    ]
+  end
 end

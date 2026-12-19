@@ -2,6 +2,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use imprimatur::read::Limits;
+use imprimatur::read::pdf::OcrOptions;
 use usage_rs::Args;
 
 /// The bounds a read runs under, shared by every command that reads.
@@ -52,5 +53,35 @@ impl LimitFlags {
             limits = limits.password(password);
         }
         Ok(limits)
+    }
+}
+
+/// Optional Tesseract OCR flags, shared by `markdown` and `grep`.
+#[derive(Args, Debug)]
+pub struct OcrFlags {
+    /// PDF: run `tesseract` OCR on pages that have no text layer
+    #[usage(long)]
+    pub ocr: bool,
+
+    /// PDF: Tesseract language for OCR (implies `--ocr`, default `eng`)
+    #[usage(long, env = "IMPRIMATUR_OCR_LANG", value_name = "LANG")]
+    pub ocr_lang: Option<String>,
+}
+
+impl OcrFlags {
+    /// Applies OCR settings to `limits`, or reports invalid options and exits 2.
+    pub fn apply(&self, limits: Limits) -> Result<Limits, ExitCode> {
+        if !self.ocr && self.ocr_lang.is_none() {
+            return Ok(limits);
+        }
+        let mut options = OcrOptions::default();
+        if let Some(language) = &self.ocr_lang {
+            options = options.language(language);
+        }
+        options.validate().map_err(|error| {
+            eprintln!("imprimatur: {error}");
+            ExitCode::from(2)
+        })?;
+        Ok(limits.ocr(options))
     }
 }
