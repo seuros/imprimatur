@@ -75,6 +75,8 @@ module Imprimatur
     # @param drop_repeated [Boolean] PDF only: drop text repeated at the same
     #   spot on most pages, anywhere on the page (watermarks); off by default
     # @param password [String, nil] PDF only: user or owner password
+    # @param ocr [Boolean, String, nil] PDF only: run `tesseract` OCR on pages
+    #   without a text layer (+true+ for +"eng"+, or a language such as +"eng+ara"+)
     # @return [String] Markdown, UTF-8
     # @raise [NoTextLayer] a PDF of scanned pages: run OCR instead
     # @raise [PasswordRequired] a PDF that needs a password to open

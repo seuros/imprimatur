@@ -9,18 +9,19 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use imprimatur::read::{Limits, content, images, json, markdown};
+use imprimatur::read::pdf::{OcrOptions, OcrSession, is_pdf};
+use imprimatur::read::{Content, Limits, content, images, json, markdown};
 use magnus::{Error, IntoValue, RArray, RString, Ruby};
 use serde_json::Value as Json;
 
 use crate::blocking::MAX_ATTEMPTS;
 use crate::{argument_error, domain_error};
 
-pub type Keywords = (Option<usize>, Option<u64>, Option<f64>, bool, Option<String>);
+pub type Keywords = (Option<usize>, Option<u64>, Option<f64>, bool, Option<String>, Option<String>);
 
 /// What crosses into the thread without the GVL, and comes back.
-struct Read<T, F> {
-    document: Vec<u8>,
+struct Read<'a, T, F> {
+    document: &'a [u8],
     limits: Limits,
     job: F,
     result: Option<imprimatur::Result<T>>,
@@ -35,7 +36,13 @@ pub fn markdown_native(
     document: RString,
     keywords: Keywords,
 ) -> Result<RString, Error> {
-    let text = without_gvl(ruby, document, keywords, markdown)?;
+    let bytes = crate::bytes(document);
+    if keywords.5.is_some() && is_pdf(&bytes) {
+        let read = read_pdf_ocr(ruby, &bytes, &keywords)?;
+        read.ensure_text_layer().map_err(|error| domain_error(ruby, &error))?;
+        return Ok(ruby.str_new(&read.to_markdown()));
+    }
+    let text = without_gvl_bytes(ruby, &bytes, keywords, markdown)?;
     Ok(ruby.str_new(&text))
 }
 
@@ -47,9 +54,25 @@ pub fn content_native(
     keywords: Keywords,
     styles: bool,
 ) -> Result<RString, Error> {
-    let read = without_gvl(ruby, document, keywords, content)?;
+    let bytes = crate::bytes(document);
+    let read = if keywords.5.is_some() && is_pdf(&bytes) {
+        read_pdf_ocr(ruby, &bytes, &keywords)?
+    } else {
+        without_gvl_bytes(ruby, &bytes, keywords, content)?
+    };
     let options = json::Options { styles };
     Ok(ruby.str_new(&Json::Object(json::content_with(&read, options)).to_string()))
+}
+
+fn read_pdf_ocr(ruby: &Ruby, bytes: &[u8], keywords: &Keywords) -> Result<Content, Error> {
+    let mut session = OcrSession::default();
+    loop {
+        if let Some(pages) = without_gvl_bytes(ruby, bytes, keywords.clone(), |data, limits| {
+            session.step(data, limits)
+        })? {
+            return Ok(Content::Pdf(pages));
+        }
+    }
 }
 
 /// Called by `Imprimatur.images`: `[data, description]` pairs, the data
@@ -77,7 +100,7 @@ pub fn images_native(ruby: &Ruby, document: RString, keywords: Keywords) -> Resu
 
 /// The limits `Imprimatur.*`'s keywords set, stopped by `cancel`.
 fn limits(ruby: &Ruby, cancel: &Arc<AtomicBool>, keywords: Keywords) -> Result<Limits, Error> {
-    let (max_input, max_inflated, timeout, drop_repeated, password) = keywords;
+    let (max_input, max_inflated, timeout, drop_repeated, password, ocr) = keywords;
     let mut limits = Limits::default().cancel_on(Arc::clone(cancel)).drop_repeated(drop_repeated);
     if let Some(bytes) = max_input {
         limits = limits.max_input(bytes);
@@ -93,6 +116,11 @@ fn limits(ruby: &Ruby, cancel: &Arc<AtomicBool>, keywords: Keywords) -> Result<L
     if let Some(password) = password {
         limits = limits.password(password);
     }
+    if let Some(language) = ocr {
+        let options = OcrOptions::default().language(language);
+        options.validate().map_err(|error| domain_error(ruby, &error))?;
+        limits = limits.ocr(options);
+    }
     Ok(limits)
 }
 
@@ -107,10 +135,22 @@ where
     F: FnMut(&[u8], &Limits) -> imprimatur::Result<T>,
 {
     let document = crate::bytes(document);
+    without_gvl_bytes(ruby, &document, keywords, job)
+}
+
+fn without_gvl_bytes<T, F>(
+    ruby: &Ruby,
+    document: &[u8],
+    keywords: Keywords,
+    job: F,
+) -> Result<T, Error>
+where
+    F: FnMut(&[u8], &Limits) -> imprimatur::Result<T>,
+{
     let cancel = Arc::new(AtomicBool::new(false));
     let limits = limits(ruby, &cancel, keywords)?;
     let mut read = Read { document, limits, job, result: None };
-    let read_pointer: *mut Read<T, F> = &raw mut read;
+    let read_pointer: *mut Read<'_, T, F> = &raw mut read;
     let flag_pointer = Arc::as_ptr(&cancel).cast_mut();
     for _ in 0..MAX_ATTEMPTS {
         // SAFETY: `read` and `cancel` outlive the call, which returns only
@@ -155,8 +195,8 @@ where
 {
     // SAFETY: `data` is the `Read<T>` without_gvl passed, alive and not
     // otherwise borrowed until this returns.
-    let read = unsafe { &mut *data.cast::<Read<T, F>>() };
-    let result = catch_unwind(AssertUnwindSafe(|| (read.job)(&read.document, &read.limits)));
+    let read = unsafe { &mut *data.cast::<Read<'_, T, F>>() };
+    let result = catch_unwind(AssertUnwindSafe(|| (read.job)(read.document, &read.limits)));
     read.result = Some(result.unwrap_or_else(|_| {
         Err(imprimatur::Error::Malformed {
             format: "document",

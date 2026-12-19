@@ -65,6 +65,17 @@ impl PageLines {
 /// A page's lines: upright text first, top to bottom, then each other
 /// direction in turn.
 pub fn lines(page: &PageText) -> PageLines {
+    build_lines(page, false)
+}
+
+/// As [`lines`], for word boxes whose text is already in logical UTF-8 order
+/// (such as OCR output), so RTL scripts keep their character order.
+#[cfg(feature = "render")]
+pub fn lines_logical(page: &PageText) -> PageLines {
+    build_lines(page, true)
+}
+
+fn build_lines(page: &PageText, logical: bool) -> PageLines {
     let height = page.size.1.max(1.0);
     let out = PageLines {
         text: String::with_capacity(page.text.len() + page.text.len() / 8),
@@ -78,6 +89,7 @@ pub fn lines(page: &PageText) -> PageLines {
         page,
         height,
         right_to_left,
+        logical,
         pieces: Vec::new(),
         scratch: Scratch::default(),
         out,
@@ -211,6 +223,7 @@ struct LineEmitter<'p> {
     page: &'p PageText,
     height: f64,
     right_to_left: bool,
+    logical: bool,
     pieces: Vec<&'p str>,
     scratch: Scratch,
     out: PageLines,
@@ -221,21 +234,28 @@ impl<'p> LineEmitter<'p> {
         let mut start = 0;
         while start < glyphs.len() {
             let mut end = row_end(glyphs, start);
-            if let Some(merged) = attach_superscript(glyphs, start, end) {
+            if !self.logical
+                && let Some(merged) = attach_superscript(glyphs, start, end)
+            {
                 end = merged;
             }
             let row = &mut glyphs[start..end];
             row.sort_by(|a, b| a.0.total_cmp(&b.0));
             let added = self.out.lines.len();
-            line(
-                self.page,
-                row,
-                turns,
-                self.right_to_left,
-                &mut self.pieces,
-                &mut self.scratch,
-                &mut self.out,
-            );
+            if self.logical {
+                #[cfg(feature = "render")]
+                line_logical(self.page, row, turns, self.right_to_left, &mut self.out);
+            } else {
+                line(
+                    self.page,
+                    row,
+                    turns,
+                    self.right_to_left,
+                    &mut self.pieces,
+                    &mut self.scratch,
+                    &mut self.out,
+                );
+            }
             if let Some(line) = self.out.lines.get_mut(added)
                 && turns == 0
                 && (line.y > self.height * (1.0 - EDGE) || line.y < self.height * EDGE)
@@ -343,6 +363,48 @@ fn line<'p>(
         margin: 0,
         repeat,
     });
+}
+
+/// One line of already-logical word boxes (OCR): orders words right-to-left on
+/// RTL lines without reversing letters inside each word.
+#[cfg(feature = "render")]
+fn line_logical(
+    page: &PageText,
+    row: &mut [(f64, f64, &Glyph)],
+    turns: u8,
+    right_to_left: bool,
+    out: &mut PageLines,
+) {
+    let mut counts = Counts::default();
+    let (mut left, mut right, mut size) = (f64::MAX, f64::MIN, 0.0_f64);
+    for &(x, _, glyph) in row.iter() {
+        counts.add(&page.text[glyph.text.start as usize..glyph.text.end as usize]);
+        left = left.min(x);
+        right = right.max(x + glyph.width);
+        size = size.max(glyph.size);
+    }
+    if bidi::line_right_to_left(counts, right_to_left) {
+        row.sort_by(|a, b| b.0.total_cmp(&a.0));
+    }
+    let start = out.text.len();
+    for &(_, _, glyph) in row.iter() {
+        let word = &page.text[glyph.text.start as usize..glyph.text.end as usize];
+        if word.is_empty() {
+            continue;
+        }
+        if out.text.len() > start {
+            out.text.push(' ');
+        }
+        out.text.push_str(word);
+    }
+    if out.text.len() == start {
+        return;
+    }
+    let y = row[0].1;
+    let span = span::end(&out.text[..start])..span::end(&out.text);
+    let text = span::slice(&out.text, &span);
+    let repeat = repeat_key(text, left, y, turns);
+    out.lines.push(Line { span, y, left, right, size, bold: false, turns, margin: 0, repeat });
 }
 
 /// A hash of a line's text with digits as `#` and ASCII letters lowercased

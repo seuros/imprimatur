@@ -8,7 +8,7 @@ use regex::{Regex, RegexBuilder};
 use serde_json::json;
 use usage_rs::{Args, RunWith};
 
-use super::limits::LimitFlags;
+use super::limits::{LimitFlags, OcrFlags};
 use crate::app::{self, App, Out};
 
 /// Search documents for a pattern
@@ -73,6 +73,9 @@ pub struct Grep {
     /// Print nothing; the exit status tells whether anything matched
     #[usage(short = 'q', long)]
     pub quiet: bool,
+
+    #[usage(flatten)]
+    pub ocr: OcrFlags,
 
     #[usage(flatten)]
     pub limits: LimitFlags,
@@ -177,7 +180,7 @@ impl RunWith<&App> for Grep {
     type Output = ExitCode;
 
     fn run_with(self, app: &App) -> ExitCode {
-        let limits = match self.limits.checked() {
+        let limits = match self.limits.checked().and_then(|limits| self.ocr.apply(limits)) {
             Ok(limits) => limits,
             Err(status) => return status,
         };

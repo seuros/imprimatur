@@ -41,8 +41,14 @@ module Imprimatur
     end
 
     # @api private
-    def self.limits(timeout: 60, max_bytes: nil, max_inflated: nil, drop_repeated: false, password: nil)
-      [max_bytes, max_inflated, timeout && Float(timeout), drop_repeated ? true : false, password]
+    def self.limits(timeout: 60, max_bytes: nil, max_inflated: nil, drop_repeated: false, password: nil, ocr: nil)
+      ocr_lang = case ocr
+                 when nil, false then nil
+                 when true then 'eng'
+                 when String then ocr
+                 else raise ArgumentError, 'ocr must be true, false, nil or a language string'
+                 end
+      [max_bytes, max_inflated, timeout && Float(timeout), drop_repeated ? true : false, password, ocr_lang]
     end
 
     # A path or an IO is read no further than +max_bytes+ (one byte past it
