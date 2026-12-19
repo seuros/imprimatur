@@ -93,6 +93,32 @@ fn glyphs(words: &[(&str, f64, f64, f64)]) -> PageText {
     page
 }
 
+/// Lays out `(text, x, baseline, size)` words as glyphs; spaces only advance the pen.
+pub(super) fn draw_words(words: &[(&str, f64, f64, f64)], advance_factor: f64) -> PageText {
+    let mut page = PageText { size: (612.0, 792.0), ..PageText::default() };
+    for &(text, mut x, y, size) in words {
+        let advance = size * advance_factor;
+        for ch in text.chars() {
+            if ch != ' ' {
+                let start = u32::try_from(page.text.len()).unwrap_or(u32::MAX);
+                page.text.push(ch);
+                let end = u32::try_from(page.text.len()).unwrap_or(u32::MAX);
+                page.glyphs.push(Glyph {
+                    x,
+                    y,
+                    width: advance * 0.9,
+                    size,
+                    turns: 0,
+                    bold: false,
+                    text: start..end,
+                });
+            }
+            x += advance;
+        }
+    }
+    page
+}
+
 #[test]
 fn ordinal_superscript_stays_attached() {
     let page = lines(&glyphs(&[

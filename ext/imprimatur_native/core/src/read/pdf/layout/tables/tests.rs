@@ -1,33 +1,12 @@
 use crate::doc::{Document, Table};
 use crate::read::content::{Block, Content};
-use crate::read::pdf::content::{Glyph, PageText, Rule};
+use crate::read::pdf::content::{PageText, Rule};
 use crate::read::pdf::layout::{lines, pages};
 use crate::read::{Limits, content, markdown};
 use crate::test_support::page_pdf;
 
 fn draw_words(words: &[(&str, f64, f64, f64)], rules: Vec<Rule>) -> PageText {
-    let mut page = PageText { size: (612.0, 792.0), rules, ..PageText::default() };
-    for &(text, mut x, y, size) in words {
-        let advance = size * 0.55;
-        for ch in text.chars() {
-            if ch != ' ' {
-                let start = u32::try_from(page.text.len()).unwrap_or(u32::MAX);
-                page.text.push(ch);
-                let end = u32::try_from(page.text.len()).unwrap_or(u32::MAX);
-                page.glyphs.push(Glyph {
-                    x,
-                    y,
-                    width: advance * 0.9,
-                    size,
-                    turns: 0,
-                    bold: false,
-                    text: start..end,
-                });
-            }
-            x += advance;
-        }
-    }
-    page
+    PageText { rules, ..super::super::tests::draw_words(words, 0.55) }
 }
 
 fn table_rows(content: &Content) -> Vec<Vec<Vec<(u32, String)>>> {

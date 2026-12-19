@@ -240,21 +240,26 @@ fn push_filled_bar(
             max_y = max_y.max(py);
         }
     }
+    push_bar([min_x, max_x, min_y, max_y], page_size, out);
+}
+
+/// Pushes a thin horizontal or vertical bar as a rule; false when the box is not one.
+fn push_bar(
+    [min_x, max_x, min_y, max_y]: [f64; 4],
+    page_size: (f64, f64),
+    out: &mut Vec<Rule>,
+) -> bool {
     let rw = max_x - min_x;
     let rh = max_y - min_y;
-    if rh <= MAX_RULE_THICKNESS && rw >= MIN_FILL_LEN {
-        push_rule(
-            Rule { horizontal: true, at: f64::midpoint(min_y, max_y), start: min_x, end: max_x },
-            page_size,
-            out,
-        );
+    let rule = if rh <= MAX_RULE_THICKNESS && rw >= MIN_FILL_LEN {
+        Rule { horizontal: true, at: f64::midpoint(min_y, max_y), start: min_x, end: max_x }
     } else if rw <= MAX_RULE_THICKNESS && rh >= MIN_FILL_LEN {
-        push_rule(
-            Rule { horizontal: false, at: f64::midpoint(min_x, max_x), start: min_y, end: max_y },
-            page_size,
-            out,
-        );
-    }
+        Rule { horizontal: false, at: f64::midpoint(min_x, max_x), start: min_y, end: max_y }
+    } else {
+        return false;
+    };
+    push_rule(rule, page_size, out);
+    true
 }
 
 fn push_rect(
@@ -282,18 +287,7 @@ fn push_rect(
     let rw = max_x - min_x;
     let rh = max_y - min_y;
 
-    if rh <= MAX_RULE_THICKNESS && rw >= MIN_FILL_LEN && (stroked || filled) {
-        push_rule(
-            Rule { horizontal: true, at: f64::midpoint(min_y, max_y), start: min_x, end: max_x },
-            page_size,
-            out,
-        );
-    } else if rw <= MAX_RULE_THICKNESS && rh >= MIN_FILL_LEN && (stroked || filled) {
-        push_rule(
-            Rule { horizontal: false, at: f64::midpoint(min_x, max_x), start: min_y, end: max_y },
-            page_size,
-            out,
-        );
+    if (stroked || filled) && push_bar([min_x, max_x, min_y, max_y], page_size, out) {
     } else if stroked && rw >= MIN_STROKE_LEN && rh >= MIN_STROKE_LEN {
         push_rule(Rule { horizontal: true, at: max_y, start: min_x, end: max_x }, page_size, out);
         push_rule(Rule { horizontal: true, at: min_y, start: min_x, end: max_x }, page_size, out);
