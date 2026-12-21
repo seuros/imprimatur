@@ -288,6 +288,12 @@ end
   footers left out. Pages after the first start with `<!-- page N -->`.
   Encrypted PDFs open when the user password is empty, as it is for
   documents that only restrict printing or copying (RC4, AES-128, AES-256).
+  Ruled, horizontal-rule (`booktabs`) and borderless tables of three or
+  more columns come back as tables, empty cells included; a spanning
+  header lands in one column, as tables here have no colspan.
+  `ocr:` reads image-only pages through `tesseract` on your `PATH`
+  (nothing bundled), under the same timeout and cancellation limits; it
+  raises if the executable is missing.
 - **Right to left in PDFs** (Hebrew, Arabic, Persian, Urdu, Syriac,
   Dhivehi, N'Ko, Adlam): a PDF records where glyphs go, not the order they
   read in, so each line is put back in order the way the Unicode
