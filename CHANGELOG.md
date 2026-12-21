@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.11.0](https://github.com/seuros/imprimatur/compare/v0.10.0...v0.11.0) (2026-12-21)
+
+
+### Features
+
+* **pdf:** add opt-in Tesseract OCR fallback for scanned PDFs ([9ba8c96](https://github.com/seuros/imprimatur/commit/9ba8c96152cc8de1dc0143611b0c4bd476895c97))
+* **pdf:** recover coordinate-based tables as structured Table blocks ([b62879f](https://github.com/seuros/imprimatur/commit/b62879fffe3a38307caf19bbf5ef8b3de6fcb869))
+
 ## [0.10.0](https://github.com/seuros/imprimatur/compare/v0.9.1...v0.10.0) (2026-12-18)
 
 
