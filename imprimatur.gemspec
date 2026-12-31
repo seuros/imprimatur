@@ -33,8 +33,9 @@ Gem::Specification.new do |spec|
     spec.platform = Gem::Platform.new(platform)
     spec.files += Dir['lib/imprimatur/[0-9]*/imprimatur_native.{so,bundle}']
     spec.files += Dir['lib/imprimatur/[0-9]*/imprimatur-render-worker']
-    # The binary is built for one Ruby ABI; other Rubies build the source gem.
-    spec.required_ruby_version = ['>= 4.0', '< 4.1.dev']
+    # One binary per staged Ruby ABI; other Rubies build the source gem.
+    abis = Dir['lib/imprimatur/[0-9]*/'].map { Gem::Version.new(File.basename(it)) }.sort
+    spec.required_ruby_version = [">= #{abis.first}", "< #{abis.last.segments.first}.#{abis.last.segments[1] + 1}.dev"]
   else
     # The core's unit tests (`mod tests;` under #[cfg(test)]) are not needed to build.
     spec.files += Dir['ext/**/*.{rb,rs,toml,txt}', 'ext/imprimatur_native/core/{README.md,LICENSE}',

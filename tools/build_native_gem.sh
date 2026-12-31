@@ -1,8 +1,10 @@
 #!/bin/sh
-# Builds the precompiled gem for one Linux platform inside a ruby:4.0 image:
-# a job container in the release workflow, or locally:
+# Builds the precompiled gem for one Linux platform inside ruby images, one run
+# per Ruby ABI on the same checkout. `stage` keeps a binary; the last run packs
+# every staged one:
 #
-#   docker run --rm -v "$PWD:/src" -w /src ruby:4.0-trixie tools/build_native_gem.sh x86_64-linux-gnu
+#   docker run --rm -v "$PWD:/src" -w /src ruby:4.0-trixie tools/build_native_gem.sh stage
+#   docker run --rm -v "$PWD:/src" -w /src ruby:4.1-trixie tools/build_native_gem.sh x86_64-linux-gnu
 #
 # The extension needs glibc 2.34 (its newest symbol), not the build image's 2.41;
 # alpine builds the musl gems.
@@ -35,4 +37,8 @@ curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolcha
 . "$HOME/.cargo/env"
 
 bundle install
-bundle exec rake "gems:native[$platform]"
+if [ "$platform" = stage ]; then
+  bundle exec rake gems:stage
+else
+  bundle exec rake "gems:native[$platform]"
+fi
