@@ -113,7 +113,7 @@ fn font_part(fonts: &mut [Look], name: &str, tag: crate::xml::reader::Tag<'_>) {
         "i" => font.italic = tag.flag("val"),
         "u" => font.underline = tag.attr("val").is_none_or(|style| style != "none"),
         "sz" => font.size = tag.parse("val").unwrap_or(0.0),
-        "name" => font.font = tag.attr("val").map(Cow::into_owned).unwrap_or_default(),
+        "name" => font.font = tag.attr("val").map_or_default(Cow::into_owned),
         "color" => font.color = tag.attr("rgb").map(|rgb| rgb.to_uppercase()),
         _ => {}
     }

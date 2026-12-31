@@ -18,7 +18,7 @@ jobs:
       - uses: ruby/setup-ruby@v1 # clippy builds the FFI crate, which needs Ruby headers
         with:
           ruby-version: "4.0"
-      - uses: dtolnay/rust-toolchain@1.99
+      - uses: dtolnay/rust-toolchain@1.100.1
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
@@ -35,7 +35,7 @@ jobs:
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: "4.0"
-      - uses: dtolnay/rust-toolchain@1.99
+      - uses: dtolnay/rust-toolchain@1.100.1
       - uses: Swatinem/rust-cache@v2
       - run: cargo test -p imprimatur --all-features
       - run: cargo test -p imprimatur-cli
@@ -56,7 +56,7 @@ jobs:
         with:
           ruby-version: ${{ matrix.ruby }}
           bundler-cache: true
-      - uses: dtolnay/rust-toolchain@1.99
+      - uses: dtolnay/rust-toolchain@1.100.1
       - uses: Swatinem/rust-cache@v2
       - run: bundle exec rake test
 
@@ -93,7 +93,7 @@ jobs:
             printf '%s\n' '#!/bin/sh' 'exec ruby40 -e "require %q(rubygems/gem_runner); Gem::GemRunner.new.run(ARGV)" -- "$@"' > /usr/local/bin/gem
             chmod +x /usr/local/bin/gem
             ln -sf ruby40 /usr/local/bin/ruby
-            curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.99
+            curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.100.1
             . "$HOME/.cargo/env"
             LIBCLANG_PATH="$(ls -d /usr/local/llvm*/lib | sort -V | tail -1)"
             export LIBCLANG_PATH

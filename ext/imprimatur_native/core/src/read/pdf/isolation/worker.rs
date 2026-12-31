@@ -10,7 +10,6 @@ use crate::{Error, Result};
 
 /// Internal entry point for the bundled PDF worker executable.
 #[doc(hidden)]
-#[must_use]
 pub fn worker_main() -> ExitCode {
     let mut out = std::io::stdout().lock();
     let result = Request::parse().and_then(|request| run(&request, &mut out));

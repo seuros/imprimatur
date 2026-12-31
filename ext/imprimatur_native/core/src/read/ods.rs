@@ -118,7 +118,7 @@ impl Reader {
                     .attr("style-name")
                     .is_some_and(|style| self.hidden_styles.iter().any(|h| *h == style));
                 self.sheets.push(Sheet {
-                    name: tag.attr("name").map(std::borrow::Cow::into_owned).unwrap_or_default(),
+                    name: tag.attr("name").map_or_default(std::borrow::Cow::into_owned),
                     hidden,
                     ..Sheet::default()
                 });
@@ -129,8 +129,7 @@ impl Reader {
                 self.row_repeat = repeat("number-rows-repeated");
             }
             "table-cell" | "covered-table-cell" => {
-                let attr =
-                    |name| tag.attr(name).map(std::borrow::Cow::into_owned).unwrap_or_default();
+                let attr = |name| tag.attr(name).map_or_default(std::borrow::Cow::into_owned);
                 let kind = attr("value-type");
                 let value = match kind.as_str() {
                     "date" => attr("date-value"),

@@ -117,8 +117,7 @@ impl CMap {
             Token::Name(raw) => std::str::from_utf8(&name_bytes(raw))
                 .ok()
                 .and_then(named)
-                .map(std::borrow::Cow::into_owned)
-                .unwrap_or_default(),
+                .map_or_default(std::borrow::Cow::into_owned),
             _ => String::new(),
         };
         Target::Text(self.store(&text))

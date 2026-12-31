@@ -94,7 +94,7 @@ jobs:
         with:
           ruby-version: "4.0"
           bundler-cache: true
-      - uses: dtolnay/rust-toolchain@1.99
+      - uses: dtolnay/rust-toolchain@1.100.1
       - run: bundle exec rake gems:stage
       # Locked for 4.0: its platform gems may have no 4.1 build.
       - run: rm Gemfile.lock
@@ -157,7 +157,7 @@ jobs:
             printf '%s\n' '#!/bin/sh' 'exec ruby40 -e "require %q(rubygems/gem_runner); Gem::GemRunner.new.run(ARGV)" -- "$@"' > /usr/local/bin/gem
             chmod +x /usr/local/bin/gem
             ln -sf ruby40 /usr/local/bin/ruby
-            curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.99
+            curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.100.1
             . "$HOME/.cargo/env"
             LIBCLANG_PATH="$(ls -d /usr/local/llvm*/lib | sort -V | tail -1)"
             export LIBCLANG_PATH

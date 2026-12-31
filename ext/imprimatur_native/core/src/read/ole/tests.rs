@@ -21,7 +21,7 @@ fn reads_streams_from_sectors_and_the_mini_stream() {
             "{} bytes",
             stream.len()
         );
-        assert_eq!(read(&file, "WORKBOOK").unwrap(), Some(stream.clone()), "names ignore case");
+        assert_eq!(read(&file, "WORKBOOK").unwrap(), Some(stream), "names ignore case");
         assert_eq!(read(&file, "Book").unwrap(), None);
     }
 }
