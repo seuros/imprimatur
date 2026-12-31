@@ -1,11 +1,10 @@
 //! Classes resolved once at load and pinned.
 
-use std::sync::OnceLock;
-
-use magnus::{Error, ExceptionClass, RClass, RModule, Ruby, prelude::*};
+use magnus::{Error, ExceptionClass, RModule, Ruby, prelude::*};
 use matryona_machines::ruby::Class;
 
 pub struct Classes {
+    pub date: Class,
     pub formula: Class,
     pub error: Class,
     pub no_text_layer: Class,
@@ -22,6 +21,7 @@ matryona_machines::registry! {
 pub fn resolve(ruby: &Ruby, imprimatur: RModule) -> Result<(), Error> {
     let class = |name| Class::resolve(ruby, imprimatur, name);
     let classes = Classes {
+        date: Class::pin(ruby, ruby.class_object().const_get("Date")?),
         formula: class("Formula")?,
         error: class("Error")?,
         no_text_layer: class("NoTextLayer")?,
@@ -35,18 +35,4 @@ pub fn resolve(ruby: &Ruby, imprimatur: RModule) -> Result<(), Error> {
 pub fn exception(ruby: &Ruby, class: Class) -> ExceptionClass {
     ExceptionClass::from_value(class.get(ruby).as_value())
         .unwrap_or_else(|| ruby.exception_standard_error())
-}
-
-/// `Date` is only there once something has required 'date'.
-pub fn date(ruby: &Ruby) -> Result<Option<RClass>, Error> {
-    static DATE: OnceLock<Class> = OnceLock::new();
-    if let Some(class) = DATE.get() {
-        return Ok(Some(class.get(ruby)));
-    }
-    let object = ruby.class_object();
-    if !object.const_defined("Date")? {
-        return Ok(None);
-    }
-    let class: RClass = object.const_get("Date")?;
-    Ok(Some(DATE.get_or_init(|| Class::pin(ruby, class)).get(ruby)))
 }

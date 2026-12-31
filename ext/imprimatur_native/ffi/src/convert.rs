@@ -4,7 +4,7 @@ use imprimatur::xlsx::{Cell, DateTime};
 use magnus::prelude::*;
 use magnus::{Error, Float, Integer, RString, Ruby, Value};
 
-use crate::classes::{self, classes};
+use crate::classes::classes;
 use crate::{OrRaise, domain_error};
 
 /// The largest integer every `f64` neighbour of which is also an integer:
@@ -38,9 +38,7 @@ pub fn to_cell(ruby: &Ruby, value: Value) -> Result<Option<Cell>, Error> {
     if value.is_kind_of(ruby.class_time()) {
         return time_cell(ruby, value).map(Some);
     }
-    if let Some(date) = classes::date(ruby)?
-        && value.is_kind_of(date)
-    {
+    if value.is_kind_of(classes(ruby)?.date.get(ruby)) {
         // DateTime is a Date with a time of day; a plain Date has none.
         if value.respond_to("hour", false)? {
             let fraction: Value = value.funcall("sec_fraction", ())?;

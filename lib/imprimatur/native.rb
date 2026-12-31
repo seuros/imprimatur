@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'date'
+
 # imprimatur is native only: there is no pure Ruby engine to fall back to.
 #
 # Platform gems ship the binary under the Ruby ABI version; a dev build (rake
