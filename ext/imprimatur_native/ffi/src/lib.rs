@@ -293,7 +293,7 @@ fn domain_error(ruby: &Ruby, error: &imprimatur::Error) -> Error {
         }
         _ => classes.error,
     };
-    Error::new(classes::exception(ruby, class), error.to_string())
+    Error::new(ruby.get_inner(class), error.to_string())
 }
 
 /// The value for a symbol among `choices`, or an `ArgumentError` naming them.
