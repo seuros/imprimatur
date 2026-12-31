@@ -17,7 +17,7 @@ font-test-data = "0.10.0"
 hayro = { version = "0.10.0", default-features = false, features = ["embed-fonts", "embed-cmaps"] }
 imprimatur = { path = "ext/imprimatur_native/core", version = "0.11.2" }
 libproc = "0.15.0"
-magnus = { version = "0.10", default-features = false, features = ["encoding", "thread", "typed_data"] }
+magnus = { version = "0.10", default-features = false, features = ["encoding", "gvl", "thread", "typed_data"] }
 matryona-machines = { version = ">=0.8", default-features = false }
 md-5 = "0.11.0"
 miniz_oxide = "0.9.1"

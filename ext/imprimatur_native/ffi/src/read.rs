@@ -3,7 +3,6 @@
 //! keep running meanwhile, and a `Thread#raise`, `Timeout` or Ctrl-C
 //! cancels it.
 
-use std::ffi::c_void;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -18,14 +17,6 @@ use crate::blocking::MAX_ATTEMPTS;
 use crate::{argument_error, domain_error};
 
 pub type Keywords = (Option<usize>, Option<u64>, Option<f64>, bool, Option<String>, Option<String>);
-
-/// What crosses into the thread without the GVL, and comes back.
-struct Read<'a, T, F> {
-    document: &'a [u8],
-    limits: Limits,
-    job: F,
-    result: Option<imprimatur::Result<T>>,
-}
 
 /// Called by `Imprimatur.markdown`, which owns the keyword interface.
 /// `timeout` is in seconds; `nil` limits keep their defaults. `drop_repeated`
@@ -132,7 +123,7 @@ pub fn without_gvl<T, F>(
     job: F,
 ) -> Result<T, Error>
 where
-    F: FnMut(&[u8], &Limits) -> imprimatur::Result<T>,
+    F: FnMut(&[u8], &Limits) -> imprimatur::Result<T> + Send,
 {
     let document = crate::bytes(document);
     without_gvl_bytes(ruby, &document, keywords, job)
@@ -142,34 +133,33 @@ fn without_gvl_bytes<T, F>(
     ruby: &Ruby,
     document: &[u8],
     keywords: Keywords,
-    job: F,
+    mut job: F,
 ) -> Result<T, Error>
 where
-    F: FnMut(&[u8], &Limits) -> imprimatur::Result<T>,
+    F: FnMut(&[u8], &Limits) -> imprimatur::Result<T> + Send,
 {
     let cancel = Arc::new(AtomicBool::new(false));
     let limits = limits(ruby, &cancel, keywords)?;
-    let mut read = Read { document, limits, job, result: None };
-    let read_pointer: *mut Read<'_, T, F> = &raw mut read;
-    let flag_pointer = Arc::as_ptr(&cancel).cast_mut();
     for _ in 0..MAX_ATTEMPTS {
-        // SAFETY: `read` and `cancel` outlive the call, which returns only
-        // once `run` has finished (or never started); `run` touches no Ruby
-        // object, and `stop` only an atomic. The `2` variant raises no
-        // pending interrupt across these Rust frames.
-        #[allow(unsafe_code)]
-        unsafe {
-            rb_sys::rb_thread_call_without_gvl2(
-                Some(run::<T, F>),
-                read_pointer.cast(),
-                Some(stop),
-                flag_pointer.cast(),
-            );
-        }
+        // `intr_fail` raises no pending interrupt across these Rust frames;
+        // Ruby's unblocking function only asks the read to stop. A panic
+        // becomes an error: magnus would resume it.
+        let result = ruby
+            .nogvl(|_| {
+                catch_unwind(AssertUnwindSafe(|| job(document, &limits))).unwrap_or_else(|_| {
+                    Err(imprimatur::Error::Malformed {
+                        format: "document",
+                        reason: "the reader failed on it".to_owned(),
+                    })
+                })
+            })
+            .unblock(|| cancel.store(true, Ordering::Relaxed))
+            .intr_fail()
+            .call();
         // In particular, SIGCHLD wakes an isolated render on normal completion.
         // Deliver real Ruby interrupts even when the native job succeeded.
         ruby.thread_check_ints()?;
-        match read.result.take() {
+        match result {
             Some(Ok(value)) => return Ok(value),
             // Cut short by Ruby: raise what Ruby has to raise (Thread#raise,
             // Timeout, Ctrl-C) through the protected check; with nothing to
@@ -184,33 +174,4 @@ where
         }
     }
     Err(domain_error(ruby, &imprimatur::Error::Cancelled))
-}
-
-/// The read itself, on the thread without the GVL. A panic would abort
-/// the process at this C boundary; it becomes an error instead.
-#[allow(unsafe_code)]
-unsafe extern "C" fn run<T, F>(data: *mut c_void) -> *mut c_void
-where
-    F: FnMut(&[u8], &Limits) -> imprimatur::Result<T>,
-{
-    // SAFETY: `data` is the `Read<T>` without_gvl passed, alive and not
-    // otherwise borrowed until this returns.
-    let read = unsafe { &mut *data.cast::<Read<'_, T, F>>() };
-    let result = catch_unwind(AssertUnwindSafe(|| (read.job)(read.document, &read.limits)));
-    read.result = Some(result.unwrap_or_else(|_| {
-        Err(imprimatur::Error::Malformed {
-            format: "document",
-            reason: "the reader failed on it".to_owned(),
-        })
-    }));
-    std::ptr::null_mut()
-}
-
-/// Ruby's unblocking function: asks the read to stop.
-#[allow(unsafe_code)]
-unsafe extern "C" fn stop(data: *mut c_void) {
-    // SAFETY: `data` is the cancel flag, kept alive by without_gvl's Arc for
-    // the whole blocking region.
-    let flag = unsafe { &*data.cast::<AtomicBool>() };
-    flag.store(true, Ordering::Relaxed);
 }

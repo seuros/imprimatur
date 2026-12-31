@@ -101,6 +101,7 @@ impl ZipReader {
         limit: u64,
     ) -> Result<Option<RString>, Error> {
         let mut archive = borrow(ruby, &rb_self.0, "zip archive")?;
+        let archive = &mut *archive;
         let data = without_gvl(ruby, || archive.read(&name, limit))?.or_raise(ruby)?;
         Ok(data.map(|data| ruby.str_from_slice(&data)))
     }
@@ -114,6 +115,7 @@ impl ZipReader {
         limit: u64,
     ) -> Result<bool, Error> {
         let mut archive = borrow(ruby, &rb_self.0, "zip archive")?;
+        let archive = &mut *archive;
         without_gvl(ruby, || archive.extract(&name, &path, limit))?.or_raise(ruby)
     }
 }
