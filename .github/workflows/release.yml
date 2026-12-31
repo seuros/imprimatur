@@ -96,6 +96,8 @@ jobs:
           bundler-cache: true
       - uses: dtolnay/rust-toolchain@1.99
       - run: bundle exec rake gems:stage
+      # Locked for 4.0: its platform gems may have no 4.1 build.
+      - run: rm Gemfile.lock
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: "4.1"
