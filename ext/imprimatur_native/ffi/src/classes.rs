@@ -44,7 +44,7 @@ pub fn date(ruby: &Ruby) -> Result<Option<RClass>, Error> {
         return Ok(Some(class.get(ruby)));
     }
     let object = ruby.class_object();
-    if !object.funcall::<_, _, bool>("const_defined?", ("Date",))? {
+    if !object.const_defined("Date")? {
         return Ok(None);
     }
     let class: RClass = object.const_get("Date")?;
