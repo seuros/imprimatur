@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.11.2](https://github.com/seuros/imprimatur/compare/v0.11.1...v0.11.2) (2026-12-31)
+
+
+### Bug Fixes
+
+* **deps:** require magnus 0.10 and matryona-machines 0.8 ([57f1986](https://github.com/seuros/imprimatur/commit/57f19869c204e0514f7a6f76cdc5428fe63dea80))
+* **deps:** require Rust 1.100.1 ([eb9650f](https://github.com/seuros/imprimatur/commit/eb9650feb363cb447f58b35e0e3ab8dd956af6c5))
+
 ## [0.11.1](https://github.com/seuros/imprimatur/compare/v0.11.0...v0.11.1) (2026-12-31)
 
 
